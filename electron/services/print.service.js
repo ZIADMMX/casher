@@ -425,12 +425,8 @@ async function cutPaper(options = {}) {
 }
 
 function buildReceiptHtml(sale, options = {}) {
-  const paperWidth = options.paperSize === '58mm'
-    ? '58mm'
-    : options.paperSize === '80mm'
-      ? '80mm'
-      : '280px';
-  const paperBoxSizing = options.paperSize ? ' box-sizing: border-box;' : '';
+  // Thermal roll by default: without @page the receipt lands on a full A4 sheet.
+  const paperWidth = options.paperSize === '58mm' ? '58mm' : '80mm';
   const rowsHtml = sale.items
     .map((item) => `
       <tr>
@@ -445,8 +441,9 @@ function buildReceiptHtml(sale, options = {}) {
   <head>
     <meta charset="UTF-8" />
     <style>
-      body { font-family: Tahoma, sans-serif; width: ${paperWidth};${paperBoxSizing} margin: 0; padding: 10px; font-size: 13px; }
-      h2 { text-align: center; margin: 0 0 4px; }
+      @page { size: ${paperWidth} auto; margin: 0; }
+      body { font-family: Tahoma, sans-serif; width: ${paperWidth}; box-sizing: border-box; margin: 0; padding: 3mm; font-size: 12px; }
+      h2 { text-align: center; margin: 0 0 4px; font-size: 15px; }
       .sub { text-align: center; color: #555; font-size: 11px; margin-bottom: 10px; }
       table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
       td, th { padding: 4px 0; border-bottom: 1px dashed #ccc; font-size: 12px; }
@@ -478,7 +475,7 @@ function buildReceiptHtml(sale, options = {}) {
       <tr class="grand"><td>الإجمالي المستحق</td><td style="text-align:left">${escapeHtml(sale.total)} ج.م</td></tr>
     </table>
 
-    <div class="footer">شكرًا لتعامكم معنا 🙏</div>
+    <div class="footer">شكرًا لتعاملكم معنا 🙏</div>
   </body>
 </html>`;
 }
@@ -653,7 +650,8 @@ function buildKitchenTicketHtml(ticket, options = {}) {
   <head>
     <meta charset="UTF-8" />
     <style>
-      body { font-family: Tahoma, sans-serif; width: ${paperWidth}; box-sizing: border-box; margin: 0; padding: 8px; font-size: 16px; }
+      @page { size: ${paperWidth} auto; margin: 0; }
+      body { font-family: Tahoma, sans-serif; width: ${paperWidth}; box-sizing: border-box; margin: 0; padding: 3mm; font-size: 16px; }
       h2 { text-align: center; margin: 0; font-size: 22px; }
       .sub { text-align: center; font-size: 13px; margin: 2px 0; }
       .station { text-align: center; font-size: 15px; font-weight: bold; border: 2px solid #000; margin: 6px 0; padding: 2px; }

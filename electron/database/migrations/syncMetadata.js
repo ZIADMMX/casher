@@ -29,6 +29,14 @@ const SYNC_TABLES = [
   'returns',
   'shifts',
   'orders',
+  'order_items',
+  'customer_payments',
+  'suppliers',
+  'supplier_payments',
+  'purchases',
+  'purchase_items',
+  'inventory_movements',
+  'shift_expenses',
 ];
 
 // Tables whose new rows cannot be touched after insert (see above).

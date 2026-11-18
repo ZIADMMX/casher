@@ -12,7 +12,6 @@ const PAGE_PERMISSIONS = {
   pos: 'pos.view',
   kitchen: 'pos.view',
   reservations: 'pos.view',
-  'delivery-orders': 'pos.view',
   'maintenance-workshop': 'enterprise.view',
   batches: 'products.view',
   salon: 'pos.view',
@@ -191,18 +190,6 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="5" width="18" height="16" rx="2" />
           <path d="M3 10h18M8 3v4M16 3v4M8 15h3" />
-        </svg>
-      ),
-      roles: ['admin', 'cashier'],
-    },
-    {
-      key: 'delivery-orders',
-      label: 'طلبات التوصيل',
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />
-          <circle cx="7" cy="18" r="1.6" />
-          <circle cx="17" cy="18" r="1.6" />
         </svg>
       ),
       roles: ['admin', 'cashier'],

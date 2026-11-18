@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const mockUserDataPath = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-sync-test-'));
 jest.mock('electron', () => ({ app: { getPath: () => mockUserDataPath } }));
+jest.mock('../../electron/services/notifications.service', () => ({ notify: jest.fn() }));
 
 const originalUserDataDir = process.env.FOX_USER_DATA_DIR;
 process.env.FOX_USER_DATA_DIR = ':memory:';
@@ -106,12 +107,18 @@ test('toIso reads SQLite UTC timestamps', () => {
   expect(cloudSync.toIso('garbage')).toBeNull();
 });
 
-test('shows the message from an erp-api error body', async () => {
+test('shows the message from an erp-api error body, and warns once that the key was rejected', async () => {
+  const { notify } = require('../../electron/services/notifications.service');
+  notify.mockClear();
   db.prepare("UPDATE customers SET updated_at = '2026-01-03 09:00:00' WHERE id = 1").run();
   global.fetch.mockResolvedValueOnce({
     ok: false, status: 401, json: async () => ({ error: { code: 'DEVICE_KEY_INVALID', message: 'مفتاح الجهاز غير صالح' } }),
   });
   await expect(cloudSync.syncOnce(db)).rejects.toThrow('مفتاح الجهاز غير صالح');
+  // The user never opens the settings card on their own, so a dead key has to reach them.
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+    dedupeKey: 'cloudSync:key-rejected', linkPage: 'settings',
+  }));
 });
 
 test('saving a new server or key sends every row again', async () => {

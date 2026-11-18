@@ -202,8 +202,8 @@ describe('Sector Page Isolation Policies', () => {
 });
 
 describe('Pages added with the restaurant and maintenance features', () => {
-  test('reservations and delivery orders belong to the restaurant sector only', () => {
-    ['reservations', 'delivery-orders'].forEach((page) => {
+  test('reservations belong to the restaurant sector only', () => {
+    ['reservations'].forEach((page) => {
       expect(isBusinessProfilePageEnabled(page, 'cafe_restaurant')).toBe(true);
       ['retail', 'grocery', 'maintenance', 'auto_workshop', 'subscriptions_gym', 'salon_barbershop', 'law_firm', 'crm', 'custom'].forEach((profile) => {
         expect(isBusinessProfilePageEnabled(page, profile)).toBe(false);

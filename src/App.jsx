@@ -44,7 +44,6 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
 const KitchenDisplayPage = lazy(() => import('./pages/KitchenDisplayPage.jsx'));
 const ReservationsPage = lazy(() => import('./pages/ReservationsPage.jsx'));
-const DeliveryOrdersPage = lazy(() => import('./pages/DeliveryOrdersPage.jsx'));
 const MaintenanceWorkshopPage = lazy(() => import('./pages/MaintenanceWorkshopPage.jsx'));
 const BatchesPage = lazy(() => import('./pages/BatchesPage.jsx'));
 const SubscriptionsPage = lazy(() => import('./pages/SubscriptionsPage.jsx'));
@@ -274,7 +273,6 @@ function AppContent() {
       pos: 'pos.view',
       kitchen: 'pos.view',
       reservations: 'pos.view',
-      'delivery-orders': 'pos.view',
       'maintenance-workshop': 'enterprise.view',
       batches: 'products.view',
       salon: 'pos.view',
@@ -338,8 +336,6 @@ function AppContent() {
         return <KitchenDisplayPage />;
       case 'reservations':
         return <ReservationsPage />;
-      case 'delivery-orders':
-        return <DeliveryOrdersPage />;
       case 'batches':
         return <BatchesPage />;
       case 'maintenance-workshop':

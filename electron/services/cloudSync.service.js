@@ -8,6 +8,11 @@
 // get a uuid that sorts before the cursor and be skipped.
 // The server upserts by uuid and keeps the newest copy, so sending a row twice
 // (a crash between the push and the cursor move) is harmless.
+//
+// shortcut: plain HTTPS with no certificate pinning, unlike centralClient (security/tlsPin.js).
+// The server address here is often a tunnel whose certificate rotates, and a stale pin would
+// stop every sync until someone re-saved the card — worse than the MITM it would prevent on a
+// push-only, read-nothing link. Pin it once the server sits on a fixed domain with a fixed cert.
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
@@ -139,8 +144,24 @@ async function push(baseUrl, deviceKey, records) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     // erp-api answers { error: { code, message } }; older servers sent a plain string
-    throw new Error(body.error?.message || (typeof body.error === 'string' && body.error) || `رفض خادم المزامنة الدفعة (${response.status})`);
+    const message = body.error?.message || (typeof body.error === 'string' && body.error) || `رفض خادم المزامنة الدفعة (${response.status})`;
+    // A revoked or wrong device key never fixes itself, and the settings card is the only
+    // other place it shows, so say it once instead of failing quietly every minute.
+    if (response.status === 401) warnKeyRejected(message);
+    throw new Error(message);
   }
+}
+
+function warnKeyRejected(message) {
+  try {
+    require('./notifications.service').notify({
+      type: 'warning',
+      title: 'المزامنة السحابية متوقفة',
+      message: `${message} افتح الإعدادات وحدّث مفتاح الجهاز.`,
+      linkPage: 'settings',
+      dedupeKey: 'cloudSync:key-rejected',
+    });
+  } catch { /* a notification must never fail the sync */ }
 }
 
 async function syncTable(database, table, config, version) {
