@@ -117,3 +117,10 @@ CREATE TABLE IF NOT EXISTS fox_reviews (
   PRIMARY KEY (device_id, tenant_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_fox_reviews_public ON fox_reviews(consent, rating, updated_at);
+
+-- One licence key, one device: the first device to present a key pins its full device id (key_hash = sha256 of the normalised key).
+CREATE TABLE IF NOT EXISTS license_claims (
+  key_hash TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  claimed_at INTEGER NOT NULL
+);

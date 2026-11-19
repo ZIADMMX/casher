@@ -4,6 +4,7 @@ const { exportAllData } = require('../services/export.service');
 const { safeHandle } = require('./safeHandle');
 const { trustedNowFor } = require('../services/licenseGuard.service');
 const licenseCertificateService = require('../services/licenseCertificate.service');
+const licenseClock = require('../services/licenseClock.service');
 
 function registerLicenseHandlers() {
   safeHandle('license:getStatus', async () => {
@@ -18,6 +19,10 @@ function registerLicenseHandlers() {
       ? { key: payload, acceptedEulaVersion: null }
       : (payload || {});
     const now = await trustedNowFor(key);
+    // Check the key here first so the server is only asked to claim a genuine key for this machine.
+    const checked = licenseService.verifyLicenseKey(key, undefined, now);
+    if (!checked.valid) throw new Error(checked.reason || 'مفتاح التفعيل غير صحيح');
+    await licenseClock.claimLicense(key);
     const result = licenseService.activateSoftware(key, now, { acceptedEulaVersion });
     
     // عند نجاح التفعيل، إنشاء ومزامنة شهادة الترخيص فوراً مع السحابة

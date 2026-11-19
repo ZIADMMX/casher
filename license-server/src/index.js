@@ -284,6 +284,45 @@ function base32Decode(text) {
   return new Uint8Array(bytes);
 }
 
+// The vendor's signature on the key, and that it was signed for this device's HWID.
+// Returns an error Response, or null when the key is genuine for the device.
+async function checkLicence(env, raw, device) {
+  const bytes = base32Decode(raw.slice(LICENSE_PREFIX.length));
+  if (!bytes || bytes.length !== LICENSE_PAYLOAD_BYTES + LICENSE_SIGNATURE_BYTES || bytes[0] !== 1) {
+    return json({ error: 'malformed licence key' }, 401);
+  }
+  const payload = bytes.subarray(0, LICENSE_PAYLOAD_BYTES);
+  const signature = bytes.subarray(LICENSE_PAYLOAD_BYTES);
+
+  // A licence is bound to the HWID: the first 4 bytes of the device id.
+  const hwid = [...payload.subarray(1, 5)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hwid !== device.slice(0, 8)) return json({ error: 'licence is for another device' }, 403);
+
+  const verifier = await crypto.subtle.importKey(
+    'spki', base64ToBytes(env.LICENSE_PUBLIC_KEY || LICENSE_PUBLIC_KEY), { name: 'Ed25519' }, false, ['verify']
+  );
+  const message = new Uint8Array([...LICENSE_DOMAIN, ...payload]);
+  if (!(await crypto.subtle.verify({ name: 'Ed25519' }, verifier, signature, message))) {
+    return json({ error: 'invalid licence signature' }, 403);
+  }
+  return null;
+}
+
+// One licence, one device. The key only carries a 32-bit HWID, which someone with admin rights can
+// grind a spoofed MachineGuid to match, so the first device to present a key pins its full 256-bit
+// id here and every other device is refused. The same device may present it again (reactivation).
+// shortcut: a byte-for-byte clone of the PC has the same id and cannot be told apart. To free a key
+// after a legitimate swap: wrangler d1 execute foxcloud-license --remote --command "DELETE FROM license_claims WHERE device_id = '<id>'".
+async function claimLicence(env, raw, device, now) {
+  const keyHash = await sha256Hex(raw);
+  await env.DB.prepare('INSERT OR IGNORE INTO license_claims (key_hash, device_id, claimed_at) VALUES (?, ?, ?)')
+    .bind(keyHash, device, now).run();
+  const row = await env.DB.prepare('SELECT device_id FROM license_claims WHERE key_hash = ?').bind(keyHash).first();
+  return !row || row.device_id === device;
+}
+
+const USED_ELSEWHERE = { error: 'licence already used on another device' };
+
 // Customer rows carry names, phones and emails, so the caller proves it owns the device's
 // store: with the licence key the vendor signed for that machine, or, before activation, with
 // a key of its own that claims the device on first sync. Every copy backs its customers up,
@@ -298,24 +337,8 @@ async function customerSyncOwner(request, env, device) {
 
   const licensed = raw.startsWith(LICENSE_PREFIX);
   if (licensed) {
-    const bytes = base32Decode(raw.slice(LICENSE_PREFIX.length));
-    if (!bytes || bytes.length !== LICENSE_PAYLOAD_BYTES + LICENSE_SIGNATURE_BYTES || bytes[0] !== 1) {
-      return json({ error: 'malformed licence key' }, 401);
-    }
-    const payload = bytes.subarray(0, LICENSE_PAYLOAD_BYTES);
-    const signature = bytes.subarray(LICENSE_PAYLOAD_BYTES);
-
-    // A licence is bound to the HWID: the first 4 bytes of the device id.
-    const hwid = [...payload.subarray(1, 5)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    if (hwid !== device.slice(0, 8)) return json({ error: 'licence is for another device' }, 403);
-
-    const verifier = await crypto.subtle.importKey(
-      'spki', base64ToBytes(env.LICENSE_PUBLIC_KEY || LICENSE_PUBLIC_KEY), { name: 'Ed25519' }, false, ['verify']
-    );
-    const message = new Uint8Array([...LICENSE_DOMAIN, ...payload]);
-    if (!(await crypto.subtle.verify({ name: 'Ed25519' }, verifier, signature, message))) {
-      return json({ error: 'invalid licence signature' }, 403);
-    }
+    const bad = await checkLicence(env, raw, device);
+    if (bad) return bad;
   } else if (!KEY_PATTERN.test(raw.toLowerCase())) {
     return json({ error: 'sync key required' }, 401);
   }
@@ -330,6 +353,9 @@ async function customerSyncOwner(request, env, device) {
   // it claims the device with a key of its own on first sync and must keep presenting it.
   // The claim is not a lock-out: the moment the shop activates, its licence overrides whoever
   // claimed the device.
+  // Copies activated before claims existed get pinned here on their first sync.
+  if (licensed && !(await claimLicence(env, raw, device, Date.now()))) return json(USED_ELSEWHERE, 409);
+
   const keyHash = await sha256Hex(raw);
   const owner = await env.DB.prepare('SELECT key_hash FROM customer_sync_owners WHERE device_id = ?').bind(device).first();
   if (licensed) {
@@ -344,6 +370,28 @@ async function customerSyncOwner(request, env, device) {
   await env.DB.prepare('INSERT OR IGNORE INTO customer_sync_owners (device_id, key_hash, created_at) VALUES (?, ?, ?)')
     .bind(device, keyHash, Date.now()).run();
   return null;
+}
+
+// POST /api/license/activate  Authorization: Bearer <licence>  body { device }
+// The desktop calls it before saving a key, so a key already used elsewhere never activates a second copy.
+async function activateRoute(request, env, url, now) {
+  if (url.pathname !== '/api/license/activate') return null;
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  let body;
+  try { body = JSON.parse(await request.text()); } catch { return json({ error: 'bad json' }, 400); }
+  const device = String(body?.device || '');
+  if (!DEVICE_PATTERN.test(device)) return json({ error: 'invalid device id' }, 400);
+
+  const raw = (request.headers.get('Authorization') || '')
+    .replace(/^Bearer\s+/i, '').trim().toUpperCase().replace(/[\s-]/g, '');
+  if (!raw.startsWith(LICENSE_PREFIX)) return json({ error: 'licence key required' }, 401);
+  const bad = await checkLicence(env, raw, device);
+  if (bad) return bad;
+
+  const known = await env.DB.prepare('SELECT first_seen FROM devices WHERE device_id = ?').bind(device).first();
+  if (!known) return json({ error: 'unknown device' }, 403);
+  if (!(await claimLicence(env, raw, device, now))) return json(USED_ELSEWHERE, 409);
+  return json({ ok: true });
 }
 
 async function customerSyncRoutes(request, env, url, now) {
@@ -645,6 +693,8 @@ export async function handle(request, env, now = Date.now()) {
   if (tracked) return tracked;
   const inbox = await inboxRoutes(request, env, url, now);
   if (inbox) return inbox;
+  const activation = await activateRoute(request, env, url, now);
+  if (activation) return activation;
   const customers = await customerSyncRoutes(request, env, url, now);
   if (customers) return customers;
   const subscription = await subscriptionRoutes(request, env, url, now);

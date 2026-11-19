@@ -272,7 +272,28 @@ function setAnchorStoreForTesting(store) {
   anchorStore = store;
 }
 
+// One licence, one device: the server pins the key to the first device that activates it.
+// Needs the internet once, at activation. No time server configured (dev builds) means nothing to claim on.
+async function claimLicense(key) {
+  const endpoint = getTimeEndpoint();
+  if (!endpoint) return;
+  let response;
+  try {
+    response = await fetch(endpoint.replace('/api/license/time', '/api/license/activate'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${String(key).trim()}` },
+      body: JSON.stringify({ device: getDeviceId() }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new Error('التفعيل محتاج اتصال بالإنترنت لمرة واحدة. اتصل بالنت وجرّب تاني');
+  }
+  if (response.status === 409) throw new Error('المفتاح ده اتفعّل قبل كده على جهاز تاني. كل مفتاح لجهاز واحد بس، اطلب مفتاح جديد من الدعم الفني');
+  if (!response.ok) throw new Error(`رفض خادم الترخيص تفعيل المفتاح (${response.status})`);
+}
+
 module.exports = {
+  claimLicense,
   getTrustedNow,
   getReachability,
   getTimeEndpoint,
