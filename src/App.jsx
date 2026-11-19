@@ -34,6 +34,7 @@ const InventoryManagementPage = lazy(() => import('./pages/InventoryManagementPa
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage.jsx'));
 const CRMPage = lazy(() => import('./pages/CRMPage.jsx'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage.jsx'));
+const RecommendationsPage = lazy(() => import('./pages/RecommendationsPage.jsx'));
 const CustomersEntry = lazy(() => import('./pages/CustomersEntry.jsx'));
 const SuppliersPage = lazy(() => import('./pages/SuppliersPage.jsx'));
 const ShiftsPage = lazy(() => import('./pages/ShiftsPage.jsx'));
@@ -296,6 +297,7 @@ function AppContent() {
       suppliers: 'suppliers.view',
       shifts: 'shifts.view',
       reports: 'reports.view',
+      recommendations: 'reports.view',
       users: 'team.view',
       attendance: 'attendance.view',
       leaves: 'leaves.view',
@@ -368,6 +370,8 @@ function AppContent() {
         return <ShiftsPage />;
       case 'reports':
         return <ReportsPage onNavigate={setActivePage} />;
+      case 'recommendations':
+        return <RecommendationsPage />;
       case 'customers':
         return <CustomersEntry key={memberIntent ? `m-${memberIntent.customerId}` : 'list'} profileKey={profileKey} memberIntent={memberIntent} onNavigate={setActivePage} onNavigateWithOptions={navigateToPage} />;
       case 'crm':

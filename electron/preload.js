@@ -766,6 +766,10 @@ exportEmployees: () => ipcRenderer.invoke('export:employees'),
   askAIAgent: (payload) => ipcRenderer.invoke('ai:askAgent', payload),
   confirmAIAgentProposal: (id) => ipcRenderer.invoke('ai:confirmAgentProposal', { id }),
   discardAIAgentProposal: (id) => ipcRenderer.invoke('ai:discardAgentProposal', { id }),
+  getStockoutForecast: (options) => ipcRenderer.invoke('ai:predictStockouts', options),
+  getPurchaseSuggestions: (options) => ipcRenderer.invoke('ai:suggestPurchases', options),
+  getDeadStockReport: (options) => ipcRenderer.invoke('ai:analyzeDeadStock', options),
+  getSalesAnomalies: (options) => ipcRenderer.invoke('ai:detectAnomalies', options),
 
   // Onboarding Wizard APIs
   getOnboardingState: () => ipcRenderer.invoke('onboarding:getState'),

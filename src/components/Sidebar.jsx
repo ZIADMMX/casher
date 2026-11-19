@@ -36,6 +36,7 @@ const PAGE_PERMISSIONS = {
   suppliers: 'suppliers.view',
   shifts: 'shifts.view',
   reports: 'reports.view',
+  recommendations: 'reports.view',
   users: 'team.view',
   attendance: 'attendance.view',
   leaves: 'leaves.view',
@@ -435,6 +436,18 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
           <line x1="18" y1="20" x2="18" y2="10" />
           <line x1="12" y1="20" x2="12" y2="4" />
           <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+      ),
+      roles: ['admin'],
+    },
+    {
+      key: 'recommendations',
+      label: 'التوصيات الذكية',
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+          <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
         </svg>
       ),
       roles: ['admin'],

@@ -463,6 +463,7 @@ app.whenReady().then(async () => {
   startSafeInterval('CourtSessionReminders', () => casesService.checkDueCourtSessionReminders(48), 60_000);
     startSafeInterval('LegalTaskReminders', () => casesService.checkDueCaseTaskReminders(), 60_000);
   startSafeInterval('DailyDatabaseBackup', () => autoBackupDaily(), 6 * 60 * 60 * 1000);
+  startSafeInterval('DatabaseMaintenance', () => require('./services/maintenance.service').runMaintenance({ dbDir: app.getPath('userData') }), 24 * 60 * 60 * 1000);
   // "Rate Fox" reviews saved while offline go to the vendor's cloud when the connection is back.
   startSafeInterval('ReviewsCloudSync', () => require('./services/reviewsCloud.service').syncPending(), 30 * 60_000);
   // الإشعارات أقدم من 90 يوم بتتمسح عشان الجدول ما يكبرش من غير حد.

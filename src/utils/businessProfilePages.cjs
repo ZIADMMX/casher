@@ -20,6 +20,7 @@ const PAGE_MODULES = {
   suppliers: 'purchases',
   shifts: 'shifts',
   reports: 'reports',
+  recommendations: 'reports',
   users: 'users',
   attendance: 'users',
   leaves: 'users',
@@ -48,7 +49,7 @@ const SECTOR_PAGE_POLICIES = {
   grocery: {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'batches', 'branches',
-      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'users', 'attendance',
+      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
       'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
       'screen-designer', 'profile',
     ],
@@ -57,7 +58,7 @@ const SECTOR_PAGE_POLICIES = {
   retail: {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'branches',
-      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'users', 'attendance',
+      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
       'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
       'screen-designer', 'profile',
     ],
@@ -66,7 +67,7 @@ const SECTOR_PAGE_POLICIES = {
   cafe_restaurant: {
     allowedPages: [
       'today', 'pos', 'kitchen', 'reservations', 'returns', 'products', 'branches',
-      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'users', 'attendance',
+      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
       'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
       'screen-designer', 'profile',
     ],
@@ -75,7 +76,7 @@ const SECTOR_PAGE_POLICIES = {
   maintenance: {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'branches',
-      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'users', 'attendance',
+      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
       'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows', 'maintenance-workshop',
       'screen-designer', 'profile', 'commissions',
     ],
@@ -126,7 +127,7 @@ const SECTOR_PAGE_POLICIES = {
   custom: {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'branches',
-      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'users', 'attendance',
+      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
       'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
       'screen-designer', 'profile', 'commissions', 'subscriptions', 'appointments',
     ],
