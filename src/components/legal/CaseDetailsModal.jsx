@@ -1,6 +1,8 @@
 import { Fragment, useState, useEffect, useCallback } from 'react';
 import * as legalApi from '../../api/legal.js';
 import SessionOutcomeModal from './SessionOutcomeModal.jsx';
+import LegalDeadlineCountdownBadge from './LegalDeadlineCountdownBadge.jsx';
+import CaseProfitabilityCard from './CaseProfitabilityCard.jsx';
 
 const LEGAL_ICON_PATHS = {
   scale: <><path d="M12 3v18M5 7h14M5 7l-3 6h6L5 7Zm14 0-3 6h6l-3-6ZM8 21h8" /></>,
@@ -602,6 +604,16 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
               <span className={`status-badge ${caseData.status}`}>
                 {STATUS_LABELS[caseData.status] || caseData.status}
               </span>
+              {(caseData.status === 'judged' || caseData.verdict_date) && (
+                <span style={{ marginInlineStart: '8px' }}>
+                  <LegalDeadlineCountdownBadge
+                    caseId={caseData.id}
+                    verdictDate={caseData.verdict_date}
+                    caseType={caseData.case_type}
+                    status={caseData.status}
+                  />
+                </span>
+              )}
             </h2>
             <div style={{ fontSize: '0.88rem', color: '#64748b', marginTop: '4px' }}>
               {caseCourtName} {caseData.circuit_name ? `(${caseData.circuit_name})` : ''} — الموكّل: <strong>{caseData.client_name}</strong>
@@ -706,6 +718,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
                     قيمة العقد: <strong>{caseData.contract_amount?.toLocaleString()} EGP</strong> | 
                     المسدد: <strong style={{ color: '#059669' }}>{caseData.paid_amount?.toLocaleString()} EGP</strong>
                   </div>
+                  <CaseProfitabilityCard caseId={caseData.id} />
                 </div>
 
                 {caseData.notes && (

@@ -3,7 +3,15 @@ import LoginPage from './pages/LoginPage.jsx';
 import InitialSetupPage from './pages/InitialSetupPage.jsx';
 import ForcePasswordChangePage from './pages/ForcePasswordChangePage.jsx';
 import Sidebar from './components/Sidebar.jsx';
+import DentalSidebar from './components/dental/DentalSidebar.jsx';
 import POSPage from './pages/POSPage.jsx';
+import DentalCashierView from './components/dental/DentalCashierView.jsx';
+import DentalCommandPalette from './components/dental/DentalCommandPalette.jsx';
+import DentalReportsView from './components/dental/DentalReportsView.jsx';
+import DentalDoctorShareView from './components/dental/DentalDoctorShareView.jsx';
+import DentalRecallView from './components/dental/DentalRecallView.jsx';
+import DentalClinicSettings from './components/dental/DentalClinicSettings.jsx';
+import DentalLabView from './components/dental/DentalLabView.jsx';
 import ReturnsPage from './pages/ReturnsPage.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import ReviewModal from './components/ReviewModal.jsx';
@@ -20,8 +28,9 @@ import { NotificationsProvider } from './contexts/NotificationsContext.jsx';
 import ThreeLoadingScreen from './components/ThreeLoadingScreen.jsx';
 import { isBusinessProfilePageEnabled } from './utils/businessProfilePages.js';
 import PageTutorial from './components/PageTutorial.jsx';
-import AgentChat from './components/AgentChat.jsx';
+import AdaptiveSmartDock from './components/AdaptiveSmartDock.jsx';
 import { hasPermission } from './utils/accessControl.js';
+import useRealtimeSync from './hooks/useRealtimeSync.js';
 import * as inventoryApi from './api/inventory.js';
 import * as licenseApi from './api/license.js';
 import * as notificationsApi from './api/notifications.js';
@@ -66,11 +75,12 @@ const CourtsPage = lazy(() => import('./pages/CourtsPage.jsx'));
 const SalonPage = lazy(() => import('./pages/SalonPage.jsx'));
 
 function AppContent() {
-  const { currentUser, setCurrentUser, logout, setupRequired, loadingSession } = useUser();
+  useRealtimeSync();
+  const { currentUser, setCurrentUser, logout, setupRequired, loadingSession, handleSecurityBreach } = useUser();
   const { configuration, isModuleEnabled } = useBusinessProfile();
   const { settings } = useSettings();
   const profileKey = configuration?.profile?.key || settings?.business_type || settings?.onboarding_sector || 'retail';
-  const defaultPage = profileKey === 'law_firm' ? 'today' : profileKey === 'crm' ? 'crm' : 'pos';
+  const defaultPage = (profileKey === 'law_firm' || profileKey === 'maintenance') ? 'today' : profileKey === 'crm' ? 'crm' : 'pos';
   const [activePage, setActivePage] = useState(defaultPage);
   const [caseToOpen, setCaseToOpen] = useState(null);
   const [openNewCaseOnLoad, setOpenNewCaseOnLoad] = useState(false);
@@ -83,6 +93,18 @@ function AppContent() {
   const [licenseStatus, setLicenseStatus] = useState(null);
   const [licenseError, setLicenseError] = useState('');
   const [activeCertificate, setActiveCertificate] = useState(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    if (profileKey !== 'maintenance') return undefined;
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [profileKey]);
   function navigateToPage(page, options = {}) {
     setCaseToOpen(page === 'cases' ? options.caseId || null : null);
     setOpenNewCaseOnLoad(page === 'cases' && options.createCase === true);
@@ -265,7 +287,7 @@ function AppContent() {
     const page = profileKey === 'subscriptions_gym' && activePage === 'subscriptions' ? 'gym-checkout' : activePage;
     if (!isBusinessProfilePageEnabled(page, profileKey, isModuleEnabled)) {
       if (profileKey === 'crm') return <CRMPage />;
-      if (profileKey === 'law_firm') return <TodayPage onNavigate={navigateToPage} currentUser={currentUser} />;
+      if (profileKey === 'law_firm' || profileKey === 'maintenance') return <TodayPage onNavigate={navigateToPage} currentUser={currentUser} />;
       return <POSPage onNavigate={navigateToPage} />;
     }
 
@@ -309,14 +331,40 @@ function AppContent() {
       workflows: 'enterprise.view',
       webhooks: 'settings.manage',
     };
+    // 1. فحص توافق الصفحة مع قطاع المنشأة (منع الوصول لصفحات محظورة أو تابعة لقطاع آخر)
+    const isSectorAllowed = page === 'profile' || isBusinessProfilePageEnabled(page, profileKey, isModuleEnabled);
+    if (!isSectorAllowed) {
+      handleSecurityBreach({
+        reason: 'unauthorized_sector_page_navigation',
+        page,
+        user: currentUser?.username,
+        role: currentUser?.role,
+        sector: profileKey,
+      });
+      return (
+        <section className="page-loading-spinner" role="alert" style={{ textAlign: 'center', padding: '40px 20px' }}>
+          <p style={{ color: '#DC2626', fontWeight: 800 }}>⚠️ تم رصد محاولة وصول لصفحة محظورة خارج نطاق قطاع المنشأة ({profileKey})!</p>
+          <p>جاري إنهاء الجلسة فوراً وحذف التوكن (JWT) وتطبيق Rollback لدواعي الأمان...</p>
+        </section>
+      );
+    }
+
+    // 2. فحص صلاحيات المستخدم على مستوى الصفحة
     const hasPageAccess = page === 'profile'
       || (currentUser.role === 'admin' && !currentUser.systemRoleKey)
       || hasPermission(currentUser, pagePermissions[page]);
     if (!hasPageAccess) {
+      // رصد محاولة عبث وتجاوز أمني: طرد المستخدم فوراً، حذف JWT، وتراجع العمليات
+      handleSecurityBreach({
+        reason: 'unauthorized_page_navigation',
+        page,
+        user: currentUser?.username,
+        role: currentUser?.role,
+      });
       return (
-        <section className="page-loading-spinner" role="alert">
-          <p>لا تملك صلاحية الوصول إلى هذه الشاشة. تواصل مع مدير النظام لتحديث دورك.</p>
-          <button type="button" className="primary-btn" onClick={handleLogout}>تسجيل الخروج</button>
+        <section className="page-loading-spinner" role="alert" style={{ textAlign: 'center', padding: '40px 20px' }}>
+          <p style={{ color: '#DC2626', fontWeight: 800 }}>⚠️ تم رصد محاولة وصول غير مصرح بها!</p>
+          <p>جاري إنهاء الجلسة فوراً وحذف التوكن (JWT) وتطبيق Rollback لدواعي الأمان...</p>
         </section>
       );
     }
@@ -331,7 +379,9 @@ function AppContent() {
       case 'appointments':
         return <AppointmentsPage key={appointmentsTab} initialTab={appointmentsTab} onNavigate={navigateToPage} />;
       case 'pos':
-        return (
+        return profileKey === 'maintenance'
+          ? <DentalCashierView onNavigate={navigateToPage} />
+          : (
           <POSPage onNavigate={navigateToPage} />
         );
       case 'kitchen':
@@ -341,7 +391,7 @@ function AppContent() {
       case 'batches':
         return <BatchesPage />;
       case 'maintenance-workshop':
-        return <MaintenanceWorkshopPage onNavigate={navigateToPage} />;
+        return profileKey === 'maintenance' ? <DentalLabView /> : <MaintenanceWorkshopPage onNavigate={navigateToPage} />;
       case 'salon':
         return <SalonPage />;
       case 'subscriptions':
@@ -351,7 +401,7 @@ function AppContent() {
       case 'work-orders':
         return <WorkOrdersPage />;
       case 'service-reminders':
-        return <MaintenanceRemindersPage />;
+        return profileKey === 'maintenance' ? <DentalRecallView /> : <MaintenanceRemindersPage />;
       case 'workshop-reports':
         return <WorkshopReportsPage onNavigate={navigateToPage} />;
       case 'trainers':
@@ -363,13 +413,13 @@ function AppContent() {
       case 'gym-attendance':
         return <GymAttendancePage />;
       case 'commissions':
-        return <CommissionsPage />;
+        return profileKey === 'maintenance' ? <DentalDoctorShareView onNavigate={setActivePage} /> : <CommissionsPage />;
       case 'returns':
         return <ReturnsPage />;
       case 'shifts':
         return <ShiftsPage />;
       case 'reports':
-        return <ReportsPage onNavigate={setActivePage} />;
+        return profileKey === 'maintenance' ? <DentalReportsView /> : <ReportsPage onNavigate={setActivePage} />;
       case 'recommendations':
         return <RecommendationsPage />;
       case 'customers':
@@ -389,7 +439,7 @@ function AppContent() {
       case 'leaves':
         return <LeavesPage onNavigate={setActivePage} />;
       case 'settings':
-        return <SettingsPage />;
+        return profileKey === 'maintenance' ? <DentalClinicSettings /> : <SettingsPage />;
       case 'profile':
         return <ProfilePage onOpenAccountSettings={() => setShowProfileModal(true)} />;
       case 'enterprise':
@@ -425,15 +475,28 @@ function AppContent() {
 
   return (
     <PageErrorBoundary key={activePage} pageName={activePage}>
-      <div className="app-layout">
-        <Sidebar
-          activePage={activePage}
-          onNavigate={setActivePage}
-          currentUser={currentUser}
-          onLogout={handleLogout}
-          onOpenProfile={() => setActivePage('profile')}
-          onOpenReview={() => setShowReviewModal(true)}
-        />
+      <div className={`app-layout ${profileKey === 'maintenance' ? 'dental-app' : ''}`}>
+        {profileKey === 'maintenance' ? (
+          <DentalSidebar
+            activePage={activePage}
+            onNavigate={setActivePage}
+            currentUser={currentUser}
+            onLogout={handleLogout}
+            onOpenProfile={() => setActivePage('profile')}
+          />
+        ) : (
+          <Sidebar
+            activePage={activePage}
+            onNavigate={setActivePage}
+            currentUser={currentUser}
+            onLogout={handleLogout}
+            onOpenProfile={() => setActivePage('profile')}
+            onOpenReview={() => setShowReviewModal(true)}
+          />
+        )}
+        {profileKey === 'maintenance' && (
+          <DentalCommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigateToPage} />
+        )}
         <main className="main-content">
           <LicenseBanner
             status={licenseStatus}
@@ -479,9 +542,14 @@ function AppContent() {
           <NotificationToast onNavigate={setActivePage} />
         )}
 
-        {activePage !== 'pos' && (
-          (currentUser.role === 'admin' && !currentUser.systemRoleKey) || hasPermission(currentUser, 'ai.view')
-        ) && <AgentChat />}
+        {currentUser?.role === 'admin' && profileKey !== 'maintenance' && (
+          <AdaptiveSmartDock
+            activePage={activePage}
+            onNavigate={navigateToPage}
+            currentUser={currentUser}
+            sectorKey={profileKey}
+          />
+        )}
 
         <PageTutorial activePage={activePage} onNavigate={setActivePage} />
       </div>

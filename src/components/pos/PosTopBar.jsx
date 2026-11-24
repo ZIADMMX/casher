@@ -1,5 +1,6 @@
 import { getSectorSvgIcon } from '../icons/SectorIcons.jsx';
 import LineIcon from '../icons/LineIcons.jsx';
+import LanSyncBadge from '../LanSyncBadge.jsx';
 import { hasPermission } from '../../utils/accessControl.js';
 import {
   ChartIcon,
@@ -77,6 +78,7 @@ export default function PosTopBar({
             {sectorConfig.badge}
           </span>
         )}
+        <LanSyncBadge />
       </div>
 
       <div className="pos-topbar-actions">

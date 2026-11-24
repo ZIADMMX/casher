@@ -148,6 +148,46 @@ const TOOLS = [
       items, supplierId, 'مسودة جهّزها المساعد الذكي وأكّدها المستخدم',
     ),
   },
+  {
+    name: 'getAdaptiveAdminRecommendations',
+    description: 'يعرض مقترحات سير العمل والمهام الذكية المخصصة لروتين الأدمن الحالي والتنبؤ بالخطوة التالية.',
+    parameters: {
+      type: 'object',
+      properties: {
+        limit: { type: 'integer', description: 'الحد الأقصى لعدد التوصيات' },
+      },
+    },
+    permission: 'reports.view',
+    sectors: null,
+    run: async ({ limit } = {}) => {
+      const { adaptiveEngine } = require('../intelligence/AdaptiveEngine');
+      const recs = await adaptiveEngine.getSmartRecommendations({
+        limit: limit ? Math.min(10, Math.max(1, limit)) : 5,
+      });
+      return { count: recs.length, recommendations: recs };
+    },
+  },
+  {
+    name: 'checkFinancialAnomaly',
+    description: 'يفحص ما إذا كانت قيمة مالية (مبلغ فاتورة توريد أو شراء أو خصم أو مرتجع) تعتبر شاذة أو مشبوهة مقارنة بالتاريخ المعتاد.',
+    parameters: {
+      type: 'object',
+      properties: {
+        actionType: { type: 'string', description: 'نوع الحركة مثل purchase:bill أو sale:return' },
+        value: { type: 'number', description: 'المبلغ أو القيمة المراد فحصها' },
+      },
+      required: ['actionType', 'value'],
+    },
+    permission: 'reports.view',
+    sectors: null,
+    run: async ({ actionType, value } = {}) => {
+      const { adaptiveEngine } = require('../intelligence/AdaptiveEngine');
+      return await adaptiveEngine.checkMetricAnomaly({
+        actionType: String(actionType),
+        value: Number(value),
+      });
+    },
+  },
 ];
 
 const manifest = (tools = TOOLS) => tools.map(({ name, description, parameters }) => ({ name, description, parameters }));

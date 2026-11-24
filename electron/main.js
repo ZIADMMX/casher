@@ -133,7 +133,9 @@ const { registerLanHandlers } = require('./handlers/lan.handler');
 const { registerInventoryHandlers } = require('./handlers/inventory.handler');
 const { registerCentralClientHandlers } = require('./handlers/centralClient.handler');
 const { registerAppointmentsHandlers } = require('./handlers/appointments.handler');
+const { registerDentalHandlers } = require('./handlers/dental.handler');
 const { registerAIHandlers } = require('./handlers/ai.handler');
+const { registerAdaptiveAssistantHandlers } = require('./handlers/adaptiveAssistant.handler');
 const { registerChannelsHandlers } = require('./handlers/channels.handler');
 const { registerBundlePromotionHandlers } = require('./handlers/bundlePromotions.handler');
 const { registerPayrollHandlers } = require('./handlers/payroll.handler');
@@ -390,6 +392,7 @@ app.whenReady().then(async () => {
   registerLicenseHandlers();
   registerImportHandlers();
   registerAppointmentsHandlers();
+  registerDentalHandlers();
   registerSubscriptionsHandlers();
   registerGymTrainingHandlers();
   registerCommissionsHandlers();
@@ -400,6 +403,7 @@ app.whenReady().then(async () => {
   registerLanHandlers();
   registerCentralClientHandlers();
   registerAIHandlers();
+  registerAdaptiveAssistantHandlers();
   registerChannelsHandlers();
   registerPayrollHandlers();
   registerReviewsHandlers();

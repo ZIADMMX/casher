@@ -7,7 +7,7 @@ import foxLogo from '../assets/fox-logo.png';
 import { hasPermission } from '../utils/accessControl.js';
 import * as appApi from '../api/app.js';
 
-const PAGE_PERMISSIONS = {
+export const PAGE_PERMISSIONS = {
   today: 'pos.view',
   pos: 'pos.view',
   kitchen: 'pos.view',
@@ -50,7 +50,7 @@ const PAGE_PERMISSIONS = {
 
 const SECTOR_LABELS = {
   retail: 'تجزئة',
-  maintenance: 'صيانة',
+  maintenance: 'عيادة أسنان',
   auto_workshop: 'ورشة',
   subscriptions_gym: 'جيم',
   grocery: 'سوبرماركت',
@@ -110,8 +110,8 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
     },
     {
       key: 'pos',
-      label: 'نقطة البيع (POS)',
-      badge: 'سريع',
+      label: profileKey === 'maintenance' ? 'الاستقبال و الدفع' : 'نقطة البيع (POS)',
+      badge: profileKey === 'maintenance' ? null : 'سريع',
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2" y="3" width="20" height="14" rx="2" />
@@ -254,8 +254,8 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
     },
     {
       key: 'appointments',
-      label: getTerm('appointments', 'حجوزات المواعيد والجلسات'),
-      badge: 'مواعيد',
+      label: profileKey === 'maintenance' ? 'المواعيد' : getTerm('appointments', 'حجوزات المواعيد والجلسات'),
+      badge: profileKey === 'maintenance' ? null : 'مواعيد',
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -377,7 +377,9 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
         ? 'الموكلون'
         : profileKey === 'subscriptions_gym'
           ? 'الأعضاء'
-          : `${getTerm('customer', 'العملاء')} والديون`,
+          : profileKey === 'maintenance'
+            ? 'المرضى'
+            : `${getTerm('customer', 'العملاء')} والديون`,
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -565,13 +567,21 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
   }
 
   const sectorLabel = SECTOR_LABELS[profileKey];
-  const roleLabel = currentUser.role === 'admin'
-    ? 'مدير النظام'
-    : currentUser.systemRoleKey ? currentUser.role : 'كاشير المبيعات';
+  const roleLabel = profileKey === 'maintenance' && currentUser.role === 'admin'
+    ? 'طبيب . مالك العيادة'
+    : currentUser.role === 'admin'
+      ? 'مدير النظام'
+      : currentUser.systemRoleKey ? currentUser.role : 'كاشير المبيعات';
 
   function labelFor(link) {
     if (profileKey === 'law_firm' && link.key === 'reports') return 'التقارير القانونية';
     if (profileKey === 'law_firm' && link.key === 'settings') return 'إعدادات مكتب المحاماة';
+    if (profileKey === 'maintenance' && link.key === 'reports') return 'تقارير العيادة';
+    if (profileKey === 'maintenance' && link.key === 'settings') return 'إعدادات العيادة';
+    if (profileKey === 'maintenance' && link.key === 'service-reminders') return 'الاستدعاء';
+    if (profileKey === 'maintenance' && link.key === 'maintenance-workshop') return 'المعمل';
+    if (profileKey === 'maintenance' && link.key === 'products') return 'المنتجات والمستلزمات';
+    if (profileKey === 'maintenance' && link.key === 'commissions') return 'عمولات الأطباء';
     return link.label;
   }
 

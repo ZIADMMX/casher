@@ -15,7 +15,7 @@ const fetchProducts = async () => {
 export function useProducts() {
   const queryClient = useQueryClient();
 
-  // Query: fetch products (stale after 15s, refetch on window focus disabled for UI stability)
+  // Query: fetch products with real-time background sync for multi-terminal LAN setups
   const {
     data: products = [],
     isLoading: loading,
@@ -25,8 +25,9 @@ export function useProducts() {
   } = useQuery({
     queryKey: PRODUCTS_QUERY_KEY,
     queryFn: fetchProducts,
-    staleTime: 15 * 1000, // 15 seconds
-    refetchOnWindowFocus: false,
+    staleTime: 5 * 1000, // 5 seconds
+    refetchInterval: 5 * 1000, // Background polling every 5s for live multi-cashier sync
+    refetchOnWindowFocus: true,
   });
 
   // ----- Mutations -----

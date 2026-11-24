@@ -96,6 +96,17 @@ function sendRound(tabId, items) {
   });
 
   const roundId = tablesRepo.addRound(id, lines, getCurrentSession()?.id);
+
+  try {
+    const eventBus = require('./eventBus.service');
+    eventBus.emit('kitchen:order_dispatched', {
+      tabId: id,
+      roundId,
+      itemsCount: lines.length,
+      tableName: tab?.table_name || `طاولة #${tab?.table_number || id}`,
+    });
+  } catch {}
+
   // roundId lets the till print this round's kitchen ticket.
   return { ...tabWithItems(id), roundId };
 }

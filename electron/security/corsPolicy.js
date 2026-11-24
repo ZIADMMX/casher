@@ -10,7 +10,7 @@ const DEV_ORIGINS = [
 ];
 
 const DEFAULT_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
-const DEFAULT_HEADERS = 'Content-Type, Authorization, X-Requested-With, X-Branch-Warehouse-Id';
+const DEFAULT_HEADERS = 'Content-Type, Authorization, X-Requested-With, X-Branch-Warehouse-Id, X-CSRF-Token, CSRF-Token, X-XSRF-Token';
 
 function getAllowedOrigins() {
   const configuredOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
@@ -54,4 +54,7 @@ function applyCorsPolicy(req, res, { methods = DEFAULT_METHODS, headers = DEFAUL
 
 module.exports = {
   applyCorsPolicy,
+  getAllowedOrigins,
+  DEFAULT_ALLOWED_ORIGINS,
+  DEV_ORIGINS,
 };

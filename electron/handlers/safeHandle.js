@@ -1,6 +1,7 @@
 const { ipcMain } = require('electron');
 const authService = require('../services/auth.service');
 const { getPermissionForChannel } = require('../security/permissions');
+const { evaluateAccessControl, MAC_LEVELS } = require('../../shared/accessControlEngine');
 const { requireActiveLicense } = require('../services/licenseGuard.service');
 const {
   checkActionRateLimit,
@@ -93,6 +94,45 @@ function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
 
       const session = authService.getCurrentSession(event?.sender?.id);
       const result = await authService.runWithSession(session, async () => {
+        // Enforce Unified Access Control (DAC, MAC, ABAC, Rule-BAC)
+        const resourcePrefix = channel.split(':')[0] || '';
+        const actionName = channel.split(':')[1] || 'execute';
+        const isRestrictedAdmin = [
+          'users', 'roles', 'salaries', 'settings', 'backup', 'export',
+          'enterprise', 'audit', 'lan', 'webhooks', 'license', 'payroll'
+        ].includes(resourcePrefix);
+        const isConfidential = [
+          'appointments', 'customers', 'crm', 'commissions', 'cases', 'courts',
+          'reports', 'gymTraining', 'autoWorkshop', 'salon', 'purchases', 'suppliers', 'inventory'
+        ].includes(resourcePrefix);
+
+        const resourceMeta = {
+          type: isRestrictedAdmin ? 'admin_settings' : resourcePrefix,
+          channel,
+          action: actionName,
+          classification: isRestrictedAdmin
+            ? MAC_LEVELS.RESTRICTED
+            : isConfidential
+              ? MAC_LEVELS.CONFIDENTIAL
+              : MAC_LEVELS.INTERNAL,
+        };
+
+        const acResult = evaluateAccessControl({
+          subject: session,
+          resource: resourceMeta,
+          action: actionName,
+          environment: {
+            hour: new Date().getHours(),
+          },
+        });
+
+        if (!acResult.allowed) {
+          const accessErr = new Error(acResult.reason || 'غير مصرح لك بتنفيذ هذا الإجراء');
+          accessErr.code = acResult.breach ? 'PERMISSION_DENIED' : 'FORBIDDEN';
+          accessErr.model = acResult.model;
+          throw accessErr;
+        }
+
         if (typeof options.authorize === 'function') {
           await options.authorize(event, ...args);
           return handler(event, ...args);
@@ -106,6 +146,57 @@ function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
       });
       return result;
     } catch (error) {
+      const isPermissionViolation = error && (
+        error.message === 'غير مصرح لك بتنفيذ هذا الإجراء'
+        || error.code === 'PERMISSION_DENIED'
+        || error.code === 'FORBIDDEN'
+      );
+
+      if (isPermissionViolation) {
+        // 1. Rollback active database transaction immediately
+        try {
+          const { db } = require('../database/db');
+          if (db && db.inTransaction) {
+            db.prepare('ROLLBACK').run();
+            console.warn(`[AccessControl/Rollback] Active transaction rolled back due to permission breach on ${channel}`);
+          }
+        } catch (rbErr) {
+          console.error('[AccessControl/Rollback] Error during rollback:', rbErr.message);
+        }
+
+        // 2. Invalidate and delete JWT session token
+        const callerId = event?.sender?.id ?? 'default';
+        const session = authService.getCurrentSession(callerId);
+        try {
+          authService.logout(callerId);
+        } catch (loErr) {
+          console.warn('[AccessControl/Logout] Error during token revocation:', loErr.message);
+        }
+
+        // 3. Notify the renderer window immediately to kick the user out to login
+        if (event?.sender && !event.sender.isDestroyed?.()) {
+          event.sender.send('auth:securityBreach', {
+            reason: 'unauthorized_channel_access',
+            channel,
+            username: session?.username,
+            role: session?.role,
+            message: 'تم إنهاء الجلسة وحذف رمز الـ JWT وتطبيق Rollback لمحاولة إجراء غير مصرح به.'
+          });
+        }
+
+        // 4. Record critical audit log
+        try {
+          require('../services/audit.service').logAction({
+            actionType: 'security_violation',
+            title: 'محاولة عبث / وصول غير مصرح بالقناة',
+            details: `المستخدم (${session?.username || 'مجهول'} - دور: ${session?.role || 'غير محدد'}) حاول تنفيذ إجراء على (${channel}) دون امتلاك الصلاحية المطلوبة. تم إنهاء الجلسة وحذف التوكن وتطبيق Rollback.`,
+            userId: session?.id,
+            username: session?.username,
+            severity: 'critical'
+          });
+        } catch {}
+      }
+
       const message = error instanceof Error && error.message
         ? error.message
         : 'حدث خطأ غير متوقع';

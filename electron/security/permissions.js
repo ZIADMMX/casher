@@ -28,6 +28,7 @@ const RESOURCE_PERMISSIONS = {
   'enterprise': 'enterprise',
   'shifts': 'shifts',
   'appointments': 'appointments',
+  'dental': 'appointments',
   'cases': 'cases',
   'courts': 'cases',
   'salon': 'pos',
@@ -48,6 +49,10 @@ const RESOURCE_PERMISSIONS = {
   'uiConfig': 'settings',
   'onboarding': 'settings',
   'system': 'settings',
+  'payroll': 'team',
+  'reviews': 'settings',
+  'resilience': 'settings',
+  'app': 'settings',
 };
 
 function isReadAction(action) {
@@ -79,13 +84,16 @@ function getPermissionForChannel(channel, args = []) {
   if (channel.startsWith('central:')) return 'settings.manage';
   if (channel.startsWith('cloudSync:')) return 'settings.manage';
   if (channel.startsWith('webhooks:')) return 'settings.manage';
+  if (channel === 'resilience:getHealth') return null;
+  if (channel === 'app:restart') return 'settings.manage';
 
   const separator = channel.indexOf(':');
   if (separator < 0) return null;
   const resource = channel.slice(0, separator);
   const action = channel.slice(separator + 1);
   const domain = RESOURCE_PERMISSIONS[resource];
-  if (!domain) return null;
+  // Default Deny: أي قناة غير مسجلة تعتبر إدارية فقط (Strict Admin Only) لمنع أي تسلل
+  if (!domain) return 'settings.manage';
 
   if (resource === 'enterprise') {
     if (action === 'getRoles' || action === 'createRole' || action === 'setRolePermissions') return 'roles.manage';
@@ -197,6 +205,12 @@ function getPermissionForChannel(channel, args = []) {
     if (isReadAction(action)) return 'subscriptions.view';
     if (/freeze/i.test(action)) return 'subscriptions.freeze';
     return 'subscriptions.manage';
+  }
+  if (resource === 'payroll') {
+    return isReadAction(action) ? 'team.view' : 'team.manage';
+  }
+  if (resource === 'reviews') {
+    return isReadAction(action) ? 'pos.view' : 'settings.manage';
   }
   if (resource === 'commissions') return `commissions.${isReadAction(action) ? 'view' : 'manage'}`;
   if (resource === 'reports') return action.toLowerCase().includes('export') ? 'reports.export' : 'reports.view';

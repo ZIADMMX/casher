@@ -35,6 +35,14 @@ function LoginPage() {
   const [pendingPairing, setPendingPairing] = useState(null);
 
   useEffect(() => {
+    try {
+      const breachNotice = sessionStorage.getItem('security_breach_notice');
+      if (breachNotice) {
+        setError(breachNotice);
+        sessionStorage.removeItem('security_breach_notice');
+      }
+    } catch {}
+
     refreshNetworkInfo();
     if (authApi.isSetupRequired.isAvailable()) {
       authApi.isSetupRequired()
@@ -136,6 +144,15 @@ function LoginPage() {
   function formatServerUrl(input) {
     let raw = input.trim();
     if (!raw) return '';
+
+    // إذا أدخل المستخدم الرقم الأخير فقط (مثلاً: 105 أو 12)، استنتج باقي عنوان الشبكة تلقائياً
+    if (/^\d{1,3}$/.test(raw)) {
+      const localIps = lanServerIps.map(i => i.address);
+      const primaryIp = localIps[0] || '192.168.1.1';
+      const subnetParts = primaryIp.split('.').slice(0, 3).join('.');
+      raw = `${subnetParts}.${raw}`;
+    }
+
     if (!/^https?:\/\//i.test(raw)) {
       raw = `https://${raw}`;
     }
@@ -236,42 +253,97 @@ function LoginPage() {
   async function scanLanNetwork() {
     setScanningLan(true);
     setServerMessageStatus('info');
-    setServerMessage('جاري فحص الأجهزة المتاحة على الشبكة المحلية (LAN)...');
+    setServerMessage('جاري البحث التلقائي عن الكاشير الرئيسي على الشبكة...');
 
     try {
-      const localIps = lanServerIps.map(i => i.address);
-      const primaryIp = localIps[0] || '192.168.1.1';
-      const subnetParts = primaryIp.split('.').slice(0, 3).join('.');
+      // 1. تجربة الاكتشاف الفوري عبر منارة UDP Broadcast أولاً (< 600ms)
+      let foundServer = null;
+      let foundFingerprint = null;
+      try {
+        if (systemApi.autoDiscoverLanServers && systemApi.autoDiscoverLanServers.isAvailable()) {
+          const udpResult = await systemApi.autoDiscoverLanServers(600);
+          if (udpResult && udpResult.success && udpResult.servers?.length > 0) {
+            foundServer = udpResult.servers[0].url;
+            foundFingerprint = udpResult.servers[0].fingerprint;
+          }
+        }
+      } catch (udpErr) {
+        console.warn('UDP auto-discovery skipped:', udpErr);
+      }
 
-      const candidateIps = [];
-      for (let host = 1; host <= 20; host++) {
-        const testIp = `${subnetParts}.${host}`;
-        if (!localIps.includes(testIp)) {
-          candidateIps.push(`https://${testIp}:5443`);
+      // 2. إذا لم يستجب بث UDP (راوترات تمنع البث)، مسح تفرعي سريع لنطاقات الـ DHCP
+      if (!foundServer) {
+        const localIps = lanServerIps.map(i => i.address);
+        const primaryIp = localIps[0] || '192.168.1.1';
+        const subnetParts = primaryIp.split('.').slice(0, 3).join('.');
+
+        // فحص النطاقات الأكثر شيوعاً في راوترات المحلات (DHCP Pools)
+        const commonHosts = [
+          2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 25, 30,
+          100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 115, 120, 125,
+          50, 60, 200, 254,
+        ];
+
+        const candidateIps = [];
+        for (const host of commonHosts) {
+          const testIp = `${subnetParts}.${host}`;
+          if (!localIps.includes(testIp)) {
+            candidateIps.push(`https://${testIp}:5443`);
+          }
+        }
+
+        // فحص متوازي سريع مع timeout 1000ms
+        const results = await Promise.all(
+          candidateIps.map(async (url) => {
+            try {
+              const testRes = await systemApi.testLanConnection({ url, timeoutMs: 1000 });
+              if (testRes && testRes.success) {
+                return { url, fingerprint: testRes.fingerprint256 };
+              }
+            } catch {
+              return null;
+            }
+            return null;
+          })
+        );
+
+        const match = results.find(r => r !== null);
+        if (match) {
+          foundServer = match.url;
+          foundFingerprint = match.fingerprint;
         }
       }
 
-      const results = await Promise.all(
-        candidateIps.map(async (url) => {
-          try {
-            const testRes = await systemApi.testLanConnection(url);
-            if (testRes && testRes.success) return url;
-          } catch {
-            return null;
-          }
-          return null;
-        })
-      );
-
-      const foundServer = results.find(url => url !== null);
-
       if (foundServer) {
         setServerAddress(foundServer);
-        setServerMessageStatus('success');
-        setServerMessage(`تم العثور على خادم FOX.CLOUD نشط على الشبكة: ${foundServer}`);
-      } else {
         setServerMessageStatus('info');
-        setServerMessage(`لم يتم العثور تلقائياً على سيرفر نشط في نطاق ${subnetParts}.X. يمكنك إدخال الـ IP يدوياً.`);
+        setServerMessage(`تم العثور على الكاشير الرئيسي (${foundServer}). جاري إتمام الربط التلقائي...`);
+
+        // الربط والتثبيت التلقائي بنقرة واحدة (One-Click Auto Pair)
+        try {
+          let pairingData = null;
+          if (foundFingerprint) {
+            pairingData = { baseUrl: foundServer, fingerprint256: foundFingerprint };
+          } else {
+            pairingData = await inventoryApi.getCentralServerFingerprint(foundServer);
+          }
+          const result = await inventoryApi.configureCentralServer(pairingData);
+          setServerAddress(result.baseUrl || pairingData.baseUrl);
+          setConnectionMode('remote');
+          setServerMessageStatus('success');
+          setServerMessage(`✅ تم الربط التلقائي بنجاح بالكاشير الرئيسي (${foundServer})! الجهاز جاهز للعمل الآن.`);
+        } catch (autoPairErr) {
+          // في حالة الحاجة للمراجعة اليدوية
+          setServerAddress(foundServer);
+          setServerMessageStatus('info');
+          setServerMessage(`تم العثور على الكاشير الرئيسي: ${foundServer}. اضغط "حفظ وربط" للتأكيد.`);
+        }
+      } else {
+        const localIps = lanServerIps.map(i => i.address);
+        const primaryIp = localIps[0] || '192.168.1.1';
+        const subnetParts = primaryIp.split('.').slice(0, 3).join('.');
+        setServerMessageStatus('info');
+        setServerMessage(`لم يتم العثور تلقائياً على خادم في نطاق ${subnetParts}.X. تأكد من تشغيل "الخادم الرئيسي" من الجهاز الأول، أو اكتب الرقم الظاهر على شاشته.`);
       }
     } catch (err) {
       setServerMessageStatus('error');
@@ -549,8 +621,10 @@ function LoginPage() {
                   
                   {lanServerStatus.isRunning && (
                     <div className="mode-ips-box" onClick={(e) => e.stopPropagation()}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                        <span style={{ fontWeight: '600', color: '#94A3B8' }}>عناوين HTTPS للأجهزة الأخرى:</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{ fontWeight: '600', color: '#94A3B8', fontSize: '12px' }}>
+                          كود الربط المباشر لأجهزة الكاشير الأخرى (بدون cmd):
+                        </span>
                       </div>
 
                       {/* Computer Hostname URL (Recommended) */}
@@ -577,9 +651,10 @@ function LoginPage() {
                             className="mode-ip-item"
                             onClick={() => copyToClipboard(fullUrl)}
                             title="انقر لنسخ عنوان الـ IP"
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                           >
-                            <code>{fullUrl}</code>
-                            <span>{copiedIp === fullUrl ? '✓ تم النسخ' : '📋'}</span>
+                            <code style={{ fontSize: '13px', fontWeight: 'bold', color: '#38bdf8' }}>{ip.address}</code>
+                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>{copiedIp === fullUrl ? '✓ تم النسخ' : 'نسخ 📋'}</span>
                           </div>
                         );
                       })}
@@ -662,15 +737,24 @@ function LoginPage() {
                 <div className="network-input-section">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <label htmlFor="central-server-address" style={{ margin: 0, fontSize: '13px', color: '#E2E8F0', fontWeight: '600' }}>
-                      عنوان الخادم الرئيسي (IP أو URL)
+                      عنوان أو كود الخادم الرئيسي
                     </label>
                     <button
                       type="button"
                       className="network-scan-link"
                       onClick={scanLanNetwork}
                       disabled={scanningLan}
+                      style={{
+                        padding: '4px 10px',
+                        background: 'rgba(56, 189, 248, 0.15)',
+                        border: '1px solid rgba(56, 189, 248, 0.3)',
+                        borderRadius: '6px',
+                        color: '#38bdf8',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
                     >
-                      {scanningLan ? '🔍 جاري الفحص...' : '🔍 فحص أجهزة الشبكة تلقائياً'}
+                      {scanningLan ? 'جاري الفحص السريع...' : 'فحص وربط تلقائي بالشبكة ⚡'}
                     </button>
                   </div>
 
@@ -684,7 +768,7 @@ function LoginPage() {
                         setServerAddress(event.target.value);
                         setPendingPairing(null);
                       }}
-                      placeholder="192.168.1.10:5443"
+                      placeholder="اكتب الرقم المكتوب على شاشة السيرفر (مثال: 192.168.1.10 أو 105 فقط)"
                       dir="ltr"
                     />
                     <button
@@ -693,7 +777,7 @@ function LoginPage() {
                       onClick={testServerConnection}
                       disabled={testingConnection || !serverAddress.trim()}
                     >
-                      {testingConnection ? 'جاري الفحص...' : '⚡ فحص الاتصال'}
+                      {testingConnection ? 'جاري الفحص...' : 'فحص الاتصال'}
                     </button>
                     <button
                       type="button"
@@ -702,6 +786,9 @@ function LoginPage() {
                     >
                       حفظ وربط
                     </button>
+                  </div>
+                  <div style={{ marginTop: '6px', fontSize: '11px', color: '#94a3b8' }}>
+                    💡 <strong>لأصحاب الكاشير:</strong> لا تحتاج لفتح cmd أو إعدادات ويندوز المعقدة. فقط اضغط على زر <strong>«فحص وربط تلقائي بالشبكة ⚡»</strong>، أو انقل الرقم المكتوب على شاشة الجهاز الأول.
                   </div>
 
                   {pendingPairing && (

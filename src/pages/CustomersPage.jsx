@@ -18,6 +18,9 @@ import * as importExportApi from '../api/importExport.js';
 import { syncCustomersToCloud, pullCustomersFromCloud } from '../api/customers.js';
 import CRMHeader from '../components/crm/CRMHeader.jsx';
 import CRMContactsTable from '../components/crm/CRMContactsTable.jsx';
+import DentalPatientProfileView from '../components/dental/DentalPatientProfileView.jsx';
+import DentalPatientsView from '../components/dental/DentalPatientsView.jsx';
+import { logDentalAccess } from '../api/dental.js';
 import { DownloadIcon, PlusIcon, UploadIcon, UserIcon } from '../components/icons/PosIcons.jsx';
 
 function CustomersPage({ crmMode = false, crmTabs = null, onNavigate, startWithForm = false }) {
@@ -29,6 +32,9 @@ function CustomersPage({ crmMode = false, crmTabs = null, onNavigate, startWithF
     || settings?.business_type
     || settings?.onboarding_sector;
   const isLawFirm = businessProfileKey === 'law_firm' && !crmMode;
+  const isDentalClinic = businessProfileKey === 'maintenance' && !crmMode;
+  const [dentalViewMode, setDentalViewMode] = useState('list'); // 'chart' | 'list'
+  const [dentalActivePatient, setDentalActivePatient] = useState(null);
   const { customers, addCustomer, addManualDebt, recordPayment, loading, error, refetch } = useCustomers();
   
   const [activeView, setActiveView] = useState('customers'); // 'customers' | 'pipeline'
@@ -329,6 +335,97 @@ function CustomersPage({ crmMode = false, crmTabs = null, onNavigate, startWithF
     }
   };
 
+  if (isDentalClinic && dentalViewMode === 'chart') {
+    return (
+      <div className="customers-page-container dental-patients-page" style={{ padding: 0 }}>
+        {toast && (
+          <Toast
+            key={toast.id}
+            message={toast.message}
+            type={toast.type}
+            onClose={() => setToast(null)}
+          />
+        )}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '12px 24px 0 24px', background: 'var(--dental-peach-gradient)' }}>
+          <button
+            type="button"
+            onClick={() => setDentalViewMode('list')}
+            style={{
+              background: '#FFFFFF',
+              border: '1px solid #EFE4DC',
+              borderRadius: '8px',
+              padding: '6px 14px',
+              fontSize: '0.82rem',
+              color: '#C85A2B',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <span>📋</span>
+            <span>عرض قائمة المرضى بالكامل</span>
+          </button>
+        </div>
+        <DentalPatientProfileView
+          patient={dentalActivePatient || {
+            name: 'سارة محمود الشناوي',
+            id: 'D-000123',
+            age: 32,
+            phone: '0100-000-0123',
+            balanceDue: 2400,
+            lastVisit: '12 نوفمبر 2026',
+            nextAppointment: {
+              date: 'الأحد 22 نوفمبر',
+              time: '11:00 ص',
+              chair: 'كرسي 2',
+              doctor: 'د. كريم الدالي',
+            },
+            activePlan: {
+              title: 'خطة الفك السفلي والحشوات',
+              completedCount: 3,
+              totalCount: 8,
+              items: [
+                { tooth: 36, procedure: 'علاج عصب + تاج زيركون' },
+                { tooth: 46, procedure: 'حشو كومبوزيت' },
+                { tooth: 24, procedure: 'حشو كومبوزيت' },
+              ],
+            },
+          }}
+          onNavigate={onNavigate}
+          onBack={() => setDentalViewMode('list')}
+        />
+      </div>
+    );
+  }
+
+  if (isDentalClinic && dentalViewMode === 'list') {
+    const openDentalPatient = (p) => {
+      if (p.id) Promise.resolve(logDentalAccess({ patientId: p.id, action: 'فتح الملف' })).catch(() => {});
+      const next = p.nextAppt ? new Date(p.nextAppt) : null;
+      setDentalActivePatient({
+        rawId: p.id,
+        id: p.fileNo,
+        name: p.name,
+        age: p.age ?? '—',
+        phone: p.phone || '—',
+        balanceDue: p.balance || 0,
+        lastVisit: p.lastVisit ? new Date(p.lastVisit).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }) : 'مفيش زيارات',
+        nextAppointment: next
+          ? {
+            date: next.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }),
+            time: next.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace('AM', 'ص').replace('PM', 'م'),
+            chair: p.nextChair || '',
+          }
+          : null,
+        activePlan: null,
+      });
+      setDentalViewMode('chart');
+    };
+    return <DentalPatientsView onOpenPatient={openDentalPatient} />;
+  }
+
   return (
     <div className={isLawFirm ? 'customers-page-container legal-clients-page legal-ds' : 'customers-page-container'}>
       {toast && (
@@ -338,6 +435,30 @@ function CustomersPage({ crmMode = false, crmTabs = null, onNavigate, startWithF
           type={toast.type}
           onClose={() => setToast(null)}
         />
+      )}
+      {isDentalClinic && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', background: '#FFF5EF', borderRadius: '12px', border: '1px solid #F6D6C4', marginBottom: '14px' }}>
+          <div>
+            <b style={{ color: '#C85A2B', fontSize: '0.9rem' }}>🦷 ملفات ورسم أسنان المرضى</b>
+            <p style={{ color: '#8E7767', fontSize: '0.78rem', margin: 0 }}>يمكنك التبديل بين جدول المرضى وبين شاشة رسم الأسنان والموافقات الطبية.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDentalViewMode('chart')}
+            style={{
+              background: '#C85A2B',
+              color: '#FFFFFF',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '6px 14px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            فتح رسم الأسنان (سارة الشناوي)
+          </button>
+        </div>
       )}
       {/* Header */}
       {crmMode ? (

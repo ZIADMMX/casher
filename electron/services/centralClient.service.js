@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { app } = require('electron');
 const { configureSystemCertificateTrust } = require('../security/tlsTrust');
 const tlsPin = require('../security/tlsPin');
+const lanEventSubscriber = require('./realtime/LanEventSubscriber');
 
 const configPath = path.join(app.getPath('userData'), 'central-server.json');
 let accessToken = null;
@@ -172,6 +173,13 @@ async function configure(value) {
     certPem: pin.pem,
   };
   writeStoredConfig(config);
+
+  if (baseUrl) {
+    lanEventSubscriber.start(baseUrl);
+  } else {
+    lanEventSubscriber.stop();
+  }
+
   if (baseUrl !== oldConfig.baseUrl || pin.fingerprint256 !== oldConfig.certFingerprint) {
     accessToken = null;
     cachedSession = null;
@@ -433,6 +441,14 @@ async function syncQueuedReviews(tenantId, userId) {
     error: lastError?.message || null,
   };
 }
+
+// Auto-start real-time subscriber if central server is already configured and paired
+try {
+  const initConfig = readStoredConfig();
+  if (initConfig.baseUrl && initConfig.certFingerprint) {
+    lanEventSubscriber.start(initConfig.baseUrl);
+  }
+} catch {}
 
 module.exports = {
   getConfig,

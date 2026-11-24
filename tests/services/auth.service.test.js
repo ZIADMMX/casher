@@ -182,6 +182,21 @@ describe('auth.service', () => {
     }));
   });
 
+  test('saves the owner name, phone and email so the profile page is not empty', () => {
+    usersRepo.countAll.mockReturnValue(0);
+    usersRepo.getByUsername.mockReturnValue({
+      id: 3, username: 'owner', password_hash: bcrypt.hashSync('owner123', 4), role: 'admin', is_active: 1, force_password_change: 0,
+    });
+
+    authService.createInitialAdmin({
+      username: 'owner', password: 'owner123', fullName: 'زياد أحمد علي', phone: '01012345678', email: 'Owner@Gmail.com',
+    });
+
+    expect(usersRepo.create).toHaveBeenCalledWith(expect.objectContaining({
+      fullName: 'زياد أحمد علي', firstName: 'زياد', lastName: 'أحمد علي', phone: '01012345678', email: 'owner@gmail.com',
+    }));
+  });
+
   test('does not allow initial admin setup after an account exists', () => {
     usersRepo.countAll.mockReturnValue(1);
 
@@ -484,6 +499,17 @@ describe('auth.service', () => {
   });
 
   describe('personal profile', () => {
+    test('an older account with only a full name still shows first and last name', () => {
+      usersRepo.getByUsername.mockReturnValue(admin);
+      usersRepo.getById.mockReturnValue(admin);
+      usersRepo.getProfileById.mockReturnValue({
+        id: 1, username: 'admin', role: 'admin', full_name: 'ziad hany', first_name: null, last_name: null,
+      });
+      authService.login('admin', 'admin123');
+
+      expect(authService.getMyProfile()).toEqual(expect.objectContaining({ firstName: 'ziad', lastName: 'hany' }));
+    });
+
     test('returns only profile fields for the authenticated user', () => {
       usersRepo.getByUsername.mockReturnValue(admin);
       usersRepo.getById.mockReturnValue(admin);

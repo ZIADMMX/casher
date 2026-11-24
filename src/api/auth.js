@@ -15,3 +15,5 @@ export const changePassword = bridgeMethod('changePassword');
 export const getRecoveryChallenge = bridgeMethod('getRecoveryChallenge');
 export const resetAdminPasswordWithRecoveryKey = bridgeMethod('resetAdminPasswordWithRecoveryKey');
 export const resetAdminPasswordWithChallenge = bridgeMethod('resetAdminPasswordWithChallenge');
+export const onSecurityBreach = bridgeMethod('onSecurityBreach');
+export const reportSecurityBreach = bridgeMethod('reportSecurityBreach');

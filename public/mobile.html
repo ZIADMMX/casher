@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0d0e12">
+  <title>Fox Cloud Mobile | لوحة الإدارة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d0e12;
+      --card: #151821;
+      --card-border: #222736;
+      --text: #f0f2f8;
+      --text-muted: #8b92a5;
+      --accent: #f97316;
+      --accent-glow: rgba(249, 115, 22, 0.15);
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 40px; }
+
+    /* Login Screen */
+    #login-screen {
+      display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; padding: 24px;
+    }
+    .login-box {
+      width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--card-border);
+      border-radius: 20px; padding: 28px 22px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); text-align: center;
+    }
+    .logo-badge {
+      display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px;
+      background: var(--accent-glow); border: 1px solid var(--accent); border-radius: 18px; font-size: 30px; margin-bottom: 14px;
+    }
+    h1 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+    p.subtitle { font-size: 13px; color: var(--text-muted); margin-bottom: 22px; }
+
+    .input-group { text-align: right; margin-bottom: 16px; }
+    .input-group label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text-muted); }
+    .input-group input {
+      width: 100%; height: 46px; background: #0b0c10; border: 1px solid var(--card-border); border-radius: 12px;
+      padding: 0 14px; color: #fff; font-size: 14px; outline: none; transition: 0.2s;
+    }
+    .input-group input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+    .btn {
+      width: 100%; height: 46px; background: var(--accent); color: #fff; border: none; border-radius: 12px;
+      font-size: 15px; font-weight: 700; cursor: pointer; transition: 0.2s; display: inline-flex;
+      align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn:active { transform: scale(0.98); opacity: 0.9; }
+    .btn-secondary { background: #222736; color: var(--text); height: 38px; font-size: 13px; }
+
+    /* Dashboard Header */
+    #dashboard-screen { display: none; }
+    header {
+      background: var(--card); border-bottom: 1px solid var(--card-border); padding: 14px 18px;
+      position: sticky; top: 0; z-index: 50; display: flex; justify-content: space-between; align-items: center;
+    }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 38px; height: 38px; border-radius: 10px; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+    .user-name { font-size: 14px; font-weight: 700; }
+    .user-badge { font-size: 11px; color: var(--success); display: flex; align-items: center; gap: 4px; }
+    .pulse-dot { width: 7px; height: 7px; background: var(--success); border-radius: 50%; box-shadow: 0 0 8px var(--success); }
+
+    .header-actions { display: flex; gap: 8px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 10px; background: #222736; border: none; color: #fff;
+      display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px;
+    }
+
+    /* Filters Bar */
+    .filter-bar {
+      display: flex; gap: 8px; padding: 14px 18px 6px; overflow-x: auto; scrollbar-width: none;
+    }
+    .filter-chip {
+      padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+      background: var(--card); border: 1px solid var(--card-border); color: var(--text-muted); white-space: nowrap;
+    }
+    .filter-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    /* Grid KPI */
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 18px; }
+    .kpi-card {
+      background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; padding: 14px; position: relative;
+    }
+    .kpi-card.full { grid-column: span 2; }
+    .kpi-title { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .kpi-val { font-size: 22px; font-weight: 800; color: #fff; }
+    .kpi-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+    .val-accent { color: var(--accent); }
+    .val-green { color: var(--success); }
+
+    /* Sections */
+    .section-title {
+      font-size: 15px; font-weight: 700; padding: 16px 18px 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .badge-count { font-size: 11px; background: #222736; padding: 2px 8px; border-radius: 12px; color: var(--text-muted); }
+
+    /* Shift Cards */
+    .shift-card {
+      margin: 0 18px 10px; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
+      padding: 14px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .shift-cashier { font-size: 14px; font-weight: 700; }
+    .shift-station { font-size: 12px; color: var(--text-muted); }
+    .shift-cash { text-align: left; }
+    .shift-cash-val { font-size: 16px; font-weight: 800; color: var(--success); }
+    .shift-cash-label { font-size: 11px; color: var(--text-muted); }
+
+    /* Sales Feed */
+    .sale-item {
+      margin: 0 18px 8px; background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+      padding: 12px 14px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .sale-inv { font-size: 13px; font-weight: 700; }
+    .sale-time { font-size: 11px; color: var(--text-muted); }
+    .sale-method { font-size: 11px; background: #222736; padding: 2px 6px; border-radius: 6px; margin-top: 4px; display: inline-block; }
+    .sale-total { font-size: 15px; font-weight: 800; color: #fff; text-align: left; }
+
+    /* Low Stock */
+    .stock-item {
+      margin: 0 18px 8px; background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px;
+      padding: 12px 14px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .stock-name { font-size: 13px; font-weight: 700; color: #fff; }
+    .stock-variant { font-size: 11px; color: var(--text-muted); }
+    .stock-qty { font-size: 15px; font-weight: 800; color: var(--danger); }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e293b;
+      border: 1px solid #334155; padding: 10px 18px; border-radius: 12px; font-size: 13px; z-index: 999;
+      display: none; box-shadow: 0 10px 20px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Screen 1: Login -->
+  <div id="login-screen">
+    <div class="login-box">
+      <div class="logo-badge">🦊</div>
+      <h1>Fox Cloud POS</h1>
+      <p class="subtitle">متابعة المبيعات والتقارير الفورية من أي مكان</p>
+      
+      <div class="input-group">
+        <label>اسم المستخدم (المدير)</label>
+        <input type="text" id="username" placeholder="admin" autocomplete="username">
+      </div>
+      <div class="input-group">
+        <label>كلمة المرور</label>
+        <input type="password" id="password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      
+      <button class="btn" id="login-btn" onclick="handleLogin()">
+        <span>تسجيل الدخول للموبايل</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Screen 2: Dashboard -->
+  <div id="dashboard-screen">
+    <header>
+      <div class="user-info">
+        <div class="avatar" id="avatar-letter">F</div>
+        <div>
+          <div class="user-name" id="user-display">المدير</div>
+          <div class="user-badge"><span class="pulse-dot"></span> متصل بالسحابة</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="fetchDashboardData()" title="تحديث">🔄</button>
+        <button class="icon-btn" onclick="handleLogout()" title="خروج">🚪</button>
+      </div>
+    </header>
+
+    <!-- Filter chips -->
+    <div class="filter-bar">
+      <div class="filter-chip active" onclick="setPeriod('today', this)">اليوم</div>
+      <div class="filter-chip" onclick="setPeriod('week', this)">آخر 7 أيام</div>
+      <div class="filter-chip" onclick="setPeriod('month', this)">هذا الشهر</div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi-card full">
+        <div class="kpi-title">صافي المبيعات (Net Sales)</div>
+        <div class="kpi-val val-green" id="kpi-net-sales">0.00 ج.م</div>
+        <div class="kpi-sub" id="kpi-gross-sub">إجمالي المبيعات: 0.00 ج.م</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">صافي الربح التقديري</div>
+        <div class="kpi-val val-accent" id="kpi-profit">0.00 ج.م</div>
+        <div class="kpi-sub">بعد خصم التكلفة</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">الفواتير والمرتجعات</div>
+        <div class="kpi-val" id="kpi-invoices">0</div>
+        <div class="kpi-sub" id="kpi-refunds">مرتجع: 0 (0.00 ج.م)</div>
+      </div>
+    </div>
+
+    <!-- Open Shifts (الورديات المفتوحة الآن في المحل) -->
+    <div class="section-title">
+      <span>الورديات المفتوحة في المحل الآن</span>
+      <span class="badge-count" id="shifts-count">0 وردية</span>
+    </div>
+    <div id="shifts-list">
+      <div style="padding: 10px 18px; color: var(--text-muted); font-size: 13px;">جاري التحميل...</div>
+    </div>
+
+    <!-- Live Sales (أحدث الفواتير المتزامنة) -->
+    <div class="section-title">
+      <span>أحدث الفواتير المتزامنة</span>
+      <span class="badge-count" id="sales-count">آخر العمليات</span>
+    </div>
+    <div id="sales-list">
+      <div style="padding: 10px 18px; color: var(--text-muted); font-size: 13px;">جاري التحميل...</div>
+    </div>
+
+    <!-- Low Stock (نواقص المخزون) -->
+    <div class="section-title">
+      <span>تنبيهات نواقص المخزون</span>
+      <span class="badge-count" id="stock-count">نواقص</span>
+    </div>
+    <div id="stock-list">
+      <div style="padding: 10px 18px; color: var(--text-muted); font-size: 13px;">جاري التحميل...</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let token = localStorage.getItem('fox_token') || '';
+    let currentPeriod = 'today';
+    let autoRefreshTimer = null;
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg; t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 3000);
+    }
+
+    function checkAuth() {
+      if (token) {
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('dashboard-screen').style.display = 'block';
+        fetchDashboardData();
+        startAutoRefresh();
+      } else {
+        document.getElementById('login-screen').style.display = 'flex';
+        document.getElementById('dashboard-screen').style.display = 'none';
+        stopAutoRefresh();
+      }
+    }
+
+    async function handleLogin() {
+      const u = document.getElementById('username').value.trim();
+      const p = document.getElementById('password').value;
+      if (!u || !p) return showToast('أدخل اسم المستخدم وكلمة المرور');
+
+      const btn = document.getElementById('login-btn');
+      btn.innerText = 'جاري الاتصال...'; btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u, password: p })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'فشل تسجيل الدخول');
+
+        token = data.token;
+        localStorage.setItem('fox_token', token);
+        localStorage.setItem('fox_user', JSON.stringify(data.user));
+        document.getElementById('user-display').innerText = data.user.username;
+        document.getElementById('avatar-letter').innerText = data.user.username[0].toUpperCase();
+        checkAuth();
+        showToast('تم تسجيل الدخول بنجاح');
+      } catch (e) {
+        showToast(e.message);
+      } finally {
+        btn.innerText = 'تسجيل الدخول للموبايل'; btn.disabled = false;
+      }
+    }
+
+    function handleLogout() {
+      token = '';
+      localStorage.removeItem('fox_token');
+      localStorage.removeItem('fox_user');
+      checkAuth();
+    }
+
+    function getDateRange() {
+      const now = new Date();
+      let fromDate = new Date();
+
+      if (currentPeriod === 'today') {
+        fromDate.setHours(0, 0, 0, 0);
+      } else if (currentPeriod === 'week') {
+        fromDate.setDate(now.getDate() - 7);
+      } else if (currentPeriod === 'month') {
+        fromDate.setDate(1);
+        fromDate.setHours(0, 0, 0, 0);
+      }
+      return { from: fromDate.toISOString(), to: now.toISOString() };
+    }
+
+    function setPeriod(period, el) {
+      currentPeriod = period;
+      document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+      fetchDashboardData();
+    }
+
+    async function apiGet(endpoint) {
+      const res = await fetch(endpoint, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.status === 401 || res.status === 403) {
+        handleLogout();
+        throw new Error('انتهت الجلسة');
+      }
+      return res.json();
+    }
+
+    async function fetchDashboardData() {
+      if (!token) return;
+      const { from, to } = getDateRange();
+
+      try {
+        // 1. Summary
+        const summary = await apiGet(`/api/admin/mobile/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+        document.getElementById('kpi-net-sales').innerText = (summary.netSales || 0).toLocaleString('ar-EG') + ' ج.م';
+        document.getElementById('kpi-gross-sub').innerText = `إجمالي المبيعات: ${(summary.grossSales || 0).toLocaleString('ar-EG')} ج.م`;
+        document.getElementById('kpi-profit').innerText = (summary.profit || 0).toLocaleString('ar-EG') + ' ج.م';
+        document.getElementById('kpi-invoices').innerText = (summary.invoiceCount || 0).toLocaleString('ar-EG');
+        document.getElementById('kpi-refunds').innerText = `مرتجع: ${summary.returnCount || 0} (${(summary.refunds || 0).toLocaleString('ar-EG')} ج.م)`;
+
+        // 2. Open Shifts
+        const shifts = await apiGet('/api/admin/mobile/open-shifts');
+        const shiftsDiv = document.getElementById('shifts-list');
+        document.getElementById('shifts-count').innerText = `${shifts.length} وردية مفتوحة`;
+        if (shifts.length === 0) {
+          shiftsDiv.innerHTML = '<div style="padding: 10px 18px; color: var(--text-muted); font-size: 13px;">لا توجد ورديات مفتوحة حالياً</div>';
+        } else {
+          shiftsDiv.innerHTML = shifts.map(s => `
+            <div class="shift-card">
+              <div>
+                <div class="shift-cashier">${s.opened_by_name || 'كاشير'}</div>
+                <div class="shift-station">${s.pos_station || 'نقطة البيع 1'} · ${new Date(s.start_time).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'})}</div>
+              </div>
+              <div class="shift-cash">
+                <div class="shift-cash-val">${((Number(s.opening_cash) || 0) + (Number(s.total_cash_sales) || 0) - (Number(s.total_refunds) || 0)).toLocaleString('ar-EG')} ج.م</div>
+                <div class="shift-cash-label">النقد الحالي في الدرج</div>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // 3. Recent Sales
+        const sales = await apiGet(`/api/admin/mobile/sales?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=15`);
+        const salesDiv = document.getElementById('sales-list');
+        if (!sales || sales.length === 0) {
+          salesDiv.innerHTML = '<div style="padding: 10px 18px; color: var(--text-muted); font-size: 13px;">لا توجد فواتير في هذه الفترة</div>';
+        } else {
+          salesDiv.innerHTML = sales.slice(0, 10).map(s => `
+            <div class="sale-item">
+              <div>
+                <div class="sale-inv">فاتورة #${s.invoice_number || s.uuid.slice(0, 8)}</div>
+                <div class="sale-time">${new Date(s.created_at).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'})} · ${s.customer_name || 'عميل نقدي'}</div>
+                <span class="sale-method">${s.payment_method === 'cash' ? 'نقدي' : (s.payment_method === 'card' ? 'بطاقة' : s.payment_method)}</span>
+              </div>
+              <div class="sale-total">${Number(s.total_amount).toLocaleString('ar-EG')} ج.م</div>
+            </div>
+          `).join('');
+        }
+
+        // 4. Low Stock
+        const lowStock = await apiGet('/api/admin/mobile/low-stock');
+        const stockDiv = document.getElementById('stock-list');
+        if (!lowStock || lowStock.length === 0) {
+          stockDiv.innerHTML = '<div style="padding: 10px 18px; color: var(--success); font-size: 13px;">المخزون ممتاز، لا توجد نواقص</div>';
+        } else {
+          stockDiv.innerHTML = lowStock.slice(0, 8).map(p => `
+            <div class="stock-item">
+              <div>
+                <div class="stock-name">${p.product_name}</div>
+                <div class="stock-variant">${p.size ? 'المقاس: ' + p.size : ''} ${p.color ? 'اللون: ' + p.color : ''} ${p.sku ? '('+p.sku+')' : ''}</div>
+              </div>
+              <div class="stock-qty">باقي: ${p.stock_quantity}</div>
+            </div>
+          `).join('');
+        }
+
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function startAutoRefresh() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      autoRefreshTimer = setInterval(fetchDashboardData, 15000); // تحديث تلقائي كل 15 ثانية
+    }
+
+    function stopAutoRefresh() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+    }
+
+    // Startup
+    checkAuth();
+  </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { applyCorsPolicy } = require('./electron/security/corsPolicy');
+const { verifyCsrfRequest, generateCsrfToken } = require('./electron/security/csrfProtection');
 
 const { writePool, queryWrite, queryRead, checkHealth, ensureDatabaseReady } = require('./electron/database/dbPool');
 const { personalProfileSchema, reviewSchema } = require('./electron/validators/schema');
@@ -81,7 +82,7 @@ function sendJSON(res, statusCode, data) {
 const DEFAULT_MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MegaBytes
 function parseBody(req, maxBytes = DEFAULT_MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
     let bodySize = 0;
     req.on('data', (chunk) => {
       bodySize += chunk.length;
@@ -91,9 +92,11 @@ function parseBody(req, maxBytes = DEFAULT_MAX_BODY_BYTES) {
         err.statusCode = 413;
         return reject(err);
       }
-      body += chunk;
+      chunks.push(chunk);
     });
     req.on('end', () => {
+      // Join bytes first: an Arabic letter split across two chunks would turn into garbage if decoded per chunk.
+      const body = Buffer.concat(chunks).toString('utf8');
       if (!body) return resolve({});
       try {
         resolve(JSON.parse(body));
@@ -257,6 +260,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // -------------------------------------------------------------
+  // Anti-CSRF Protection
+  // -------------------------------------------------------------
+  const csrfResult = verifyCsrfRequest(req);
+  if (!csrfResult.valid) {
+    return sendJSON(res, 403, {
+      error: csrfResult.message || 'تم رفض الطلب للاشتباه في هجوم CSRF',
+      code: csrfResult.code,
+    });
+  }
+
   const releaseSlot = tryAcquireRequestSlot();
   if (!releaseSlot) {
     res.setHeader('Retry-After', '1');
@@ -294,6 +308,15 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // -------------------------------------------------------------
+    // CSRF Token Endpoint
+    // -------------------------------------------------------------
+    if ((pathname === '/api/csrf-token' || pathname === '/api/auth/csrf-token') && method === 'GET') {
+      const token = generateCsrfToken(session?.id);
+      res.setHeader('X-CSRF-Token', token);
+      return sendJSON(res, 200, { csrfToken: token });
+    }
+
+    // -------------------------------------------------------------
     // 1. Health & Server Info
     // -------------------------------------------------------------
     if (pathname === '/api' || pathname === '/api/health') {
@@ -303,6 +326,21 @@ const server = http.createServer(async (req, res) => {
         status: dbHealth.primary.status === 'OK' ? 'ONLINE' : 'DEGRADED',
         service: 'FOX.CLOUD Master Central Engine',
       });
+    }
+
+    // -------------------------------------------------------------
+    // Mobile Web Dashboard App (PWA)
+    // -------------------------------------------------------------
+    if ((pathname === '/mobile' || pathname === '/mobile/' || pathname === '/mobile/index.html') && method === 'GET') {
+      const mobileHtmlPath = path.join(__dirname, 'public', 'mobile.html');
+      if (fs.existsSync(mobileHtmlPath)) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+        });
+        return fs.createReadStream(mobileHtmlPath).pipe(res);
+      }
+      return sendJSON(res, 404, { error: 'Mobile dashboard not found' });
     }
 
     // -------------------------------------------------------------

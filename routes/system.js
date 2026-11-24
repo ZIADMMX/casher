@@ -20,6 +20,7 @@ router.get('/reports', (req, res, next) => {
 
 router.get('/notifications', (req, res, next) => {
   try {
+    authService.requireAuth(req.token);
     const limit = Number(req.query.limit) || 20;
     res.json(notificationsService.getAll({ limit }));
   } catch (err) {
@@ -29,6 +30,7 @@ router.get('/notifications', (req, res, next) => {
 
 router.get('/settings', (req, res, next) => {
   try {
+    authService.requirePermission('settings.view', req.token);
     res.json(settingsRepo.getAll());
   } catch (err) {
     next(err);

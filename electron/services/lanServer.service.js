@@ -6,6 +6,7 @@
 
 const https = require('node:https');
 const os = require('node:os');
+const dgram = require('node:dgram');
 const { exec } = require('node:child_process');
 
 const authService = require('./auth.service');
@@ -23,9 +24,12 @@ const inventoryService = require('./inventory.service');
 const inventoryRepo = require('../repositories/inventory.repository');
 const appointmentsService = require('./appointments.service');
 const kitchenService = require('./kitchen.service');
+const lanEventBroadcaster = require('./realtime/LanEventBroadcaster');
+require('../listeners/realtime.listener');
 const { getRegisteredHandler, getRateLimitedAction } = require('../handlers/safeHandle');
 const { getPermissionForChannel } = require('../security/permissions');
 const { applyCorsPolicy } = require('../security/corsPolicy');
+const { verifyCsrfRequest, generateCsrfToken } = require('../security/csrfProtection');
 const {
   checkActionRateLimit,
   checkRequestActionRateLimit,
@@ -39,6 +43,109 @@ let serverPort = 5000;
 let httpsPort  = 5443;
 let certificatePath = null;
 let certificateFingerprint = null;
+let discoveryBeaconSocket = null;
+const DISCOVERY_BEACON_PORT = 41234;
+
+/**
+ * Start UDP discovery beacon so remote cashiers can auto-discover this master server in 1 click
+ */
+function startDiscoveryBeacon(securePort, fingerprint) {
+  stopDiscoveryBeacon();
+  try {
+    discoveryBeaconSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    discoveryBeaconSocket.on('error', () => {
+      // Graceful silence on interface or port collision
+    });
+
+    discoveryBeaconSocket.on('message', (msg, rinfo) => {
+      try {
+        const text = msg.toString('utf8');
+        if (text.includes('KASHIEAR_DISCOVER') || text.includes('FOX_DISCOVER')) {
+          const ips = getLocalIpAddresses();
+          const primaryIp = ips[0]?.address || '127.0.0.1';
+          const payload = JSON.stringify({
+            type: 'KASHIEAR_OFFER',
+            serverName: `الكاشير الرئيسي (${os.hostname()})`,
+            hostname: os.hostname(),
+            httpsPort: securePort,
+            ip: primaryIp,
+            url: `https://${primaryIp}:${securePort}`,
+            fingerprint,
+          });
+          const buf = Buffer.from(payload, 'utf8');
+          discoveryBeaconSocket.send(buf, 0, buf.length, rinfo.port, rinfo.address);
+        }
+      } catch {}
+    });
+
+    discoveryBeaconSocket.bind(DISCOVERY_BEACON_PORT, '0.0.0.0', () => {
+      try {
+        discoveryBeaconSocket.setBroadcast(true);
+      } catch {}
+    });
+  } catch {}
+}
+
+/**
+ * Stop UDP discovery beacon
+ */
+function stopDiscoveryBeacon() {
+  if (discoveryBeaconSocket) {
+    try {
+      discoveryBeaconSocket.close();
+    } catch {}
+    discoveryBeaconSocket = null;
+  }
+}
+
+/**
+ * Client-side UDP probe: broadcasts to LAN to find active Kashiear master servers in 50-800ms
+ */
+function discoverLanServers(timeoutMs = 800) {
+  return new Promise((resolve) => {
+    let client = null;
+    let resolved = false;
+    const discovered = [];
+
+    const finish = () => {
+      if (resolved) return;
+      resolved = true;
+      if (client) {
+        try {
+          client.close();
+        } catch {}
+      }
+      resolve(discovered);
+    };
+
+    try {
+      client = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      client.on('error', () => finish());
+
+      client.on('message', (msg) => {
+        try {
+          const data = JSON.parse(msg.toString('utf8'));
+          if (data && data.type === 'KASHIEAR_OFFER' && data.url) {
+            if (!discovered.some((d) => d.url === data.url)) {
+              discovered.push(data);
+            }
+          }
+        } catch {}
+      });
+
+      client.bind(0, '0.0.0.0', () => {
+        try {
+          client.setBroadcast(true);
+          const pingBuf = Buffer.from(JSON.stringify({ type: 'KASHIEAR_DISCOVER' }), 'utf8');
+          client.send(pingBuf, 0, pingBuf.length, DISCOVERY_BEACON_PORT, '255.255.255.255');
+        } catch {}
+        setTimeout(finish, timeoutMs);
+      });
+    } catch {
+      finish();
+    }
+  });
+}
 
 /**
  * Retrieve all local IPv4 addresses for LAN connection
@@ -80,7 +187,7 @@ function sendJSON(res, statusCode, data) {
  */
 function parseBody(req) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
@@ -89,9 +196,11 @@ function parseBody(req) {
         req.destroy();
         return reject(new Error('Payload too large'));
       }
-      body += chunk;
+      chunks.push(chunk);
     });
     req.on('end', () => {
+      // Join bytes first: an Arabic letter split across two chunks would turn into garbage if decoded per chunk.
+      const body = Buffer.concat(chunks).toString('utf8');
       if (!body) return resolve({});
       try {
         resolve(JSON.parse(body));
@@ -146,6 +255,14 @@ async function handleApiRequest(req, res) {
     return;
   }
 
+  const csrfResult = verifyCsrfRequest(req);
+  if (!csrfResult.valid) {
+    return sendJSON(res, 403, {
+      error: csrfResult.message || 'تم رفض الطلب للاشتباه في هجوم CSRF',
+      code: csrfResult.code,
+    });
+  }
+
   try {
     const actionLimit = await checkRequestActionRateLimit(req, authenticateRequest(req)?.id);
     if (actionLimit && !actionLimit.allowed) {
@@ -167,6 +284,15 @@ async function handleApiRequest(req, res) {
         uptime: serverStartTime ? Math.floor((Date.now() - serverStartTime) / 1000) : 0,
         requestCount,
       });
+    }
+
+    // -------------------------------------------------------------
+    // CSRF Token Endpoint
+    // -------------------------------------------------------------
+    if ((pathname === '/api/csrf-token' || pathname === '/api/auth/csrf-token') && method === 'GET') {
+      const token = generateCsrfToken();
+      res.setHeader('X-CSRF-Token', token);
+      return sendJSON(res, 200, { csrfToken: token });
     }
 
     // -------------------------------------------------------------
@@ -426,6 +552,7 @@ async function handleApiRequest(req, res) {
         return sendJSON(res, 409, { error: 'عيّن مخزن هذا الجهاز قبل البيع' });
       }
       const body = await parseBody(req);
+      body.idempotencyKey = req.headers['idempotency-key'] || req.headers['x-idempotency-key'] || body.idempotencyKey;
       const result = salesService.createSale(body);
       return sendJSON(res, 201, result);
     }
@@ -691,7 +818,8 @@ async function handleApiRequest(req, res) {
     if (String(err?.code || '').startsWith('SQLITE_')) {
       return sendJSON(res, 500, { error: 'حدث خطأ غير متوقع في الخادم' });
     }
-    return sendJSON(res, 400, { error: err.message || 'Internal Server Error' });
+    const statusCode = err.statusCode || 400;
+    return sendJSON(res, statusCode, { error: err.message || 'Internal Server Error', code: err.code });
   }
 }
 
@@ -757,7 +885,6 @@ function startServer(port = 5000) {
           serverStartTime = null;
         };
         server.once('error', onError);
-        server.once('error', onError);
         server.once('listening', onListening);
         server.listen(httpsPort, '0.0.0.0');
       });
@@ -770,6 +897,8 @@ function startServer(port = 5000) {
     serverStartTime = Date.now();
     certificatePath = sslCreds.certPath;
     certificateFingerprint = sslCreds.fingerprint256;
+    startDiscoveryBeacon(httpsPort, certificateFingerprint);
+    lanEventBroadcaster.attach(httpsServer, '/ws');
     console.log(`[LAN HTTPS] ✅ :${httpsPort} — ready (TLS)`);
     return {
       success: true,
@@ -787,6 +916,8 @@ function startServer(port = 5000) {
  * Stop the LAN HTTPS server.
  */
 function stopServer() {
+  stopDiscoveryBeacon();
+  lanEventBroadcaster.close();
   const server = httpsServer;
   httpsServer = null;
   serverStartTime = null;
@@ -890,7 +1021,18 @@ function getStatus() {
     localIps:  getLocalIpAddresses(),
     uptime:    serverStartTime ? Math.floor((Date.now() - serverStartTime) / 1000) : 0,
     totalRequests: requestCount,
+    ws:        lanEventBroadcaster.getStatus(),
   };
+}
+
+/**
+ * Broadcast an instant typed real-time event to all connected terminals
+ *
+ * @param {string} type Event name (e.g. 'INVENTORY_MUTATED', 'SALE_COMPLETED', 'SHIFT_MUTATED')
+ * @param {Object} [data] Event payload
+ */
+function broadcastEvent(type, data = {}) {
+  return lanEventBroadcaster.broadcast(type, data);
 }
 
 module.exports = {
@@ -900,4 +1042,7 @@ module.exports = {
   getLocalIpAddresses,
   handleApiRequest,
   openWindowsFirewallPort,
+  discoverLanServers,
+  broadcastEvent,
+  lanEventBroadcaster,
 };

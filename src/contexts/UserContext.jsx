@@ -130,6 +130,36 @@ export function UserProvider({ children }) {
     }
   }, []);
 
+  const handleSecurityBreach = useCallback(async (details = {}) => {
+    try {
+      sessionStorage.setItem(
+        'security_breach_notice',
+        '⚠️ تم رصد محاولة عبث أو وصول غير مصرح بها لنظام الإدارة! تم إنهاء الجلسة فوراً، حذف رمز الدخول (JWT)، وتطبيق التراجع الكامل (Rollback) لحماية أمان وبيانات النظام.'
+      );
+      sessionStorage.removeItem('kashiear_user');
+      localStorage.removeItem('kashiear_user');
+    } catch {}
+
+    setCurrentUser(null);
+
+    try {
+      if (authApi.reportSecurityBreach?.isAvailable()) {
+        await authApi.reportSecurityBreach(details);
+      } else {
+        await authApi.logout();
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!authApi.onSecurityBreach?.isAvailable()) return undefined;
+    const unsubscribe = authApi.onSecurityBreach((breachInfo) => {
+      console.warn('[SecurityBreach Event Received]', breachInfo);
+      handleSecurityBreach(breachInfo);
+    });
+    return unsubscribe;
+  }, [handleSecurityBreach]);
+
   const updateProfile = useCallback(async (data) => {
     const res = await authApi.updateProfile(data);
     if (res?.user) {
@@ -163,6 +193,7 @@ export function UserProvider({ children }) {
     createInitialAdmin,
     completeInitialSetup,
     logout,
+    handleSecurityBreach,
     updateProfile,
     changePassword,
     loadingSession,
@@ -174,6 +205,7 @@ export function UserProvider({ children }) {
     createInitialAdmin,
     completeInitialSetup,
     logout,
+    handleSecurityBreach,
     updateProfile,
     changePassword,
     loadingSession,

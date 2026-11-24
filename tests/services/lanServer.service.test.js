@@ -293,6 +293,35 @@ describe('LAN Server Service (Multi-Terminal Master Hub)', () => {
     expect(catRes.data).toContain('Clothes');
   });
 
+  test('keeps Arabic text intact when a body arrives split in the middle of a letter', async () => {
+    const name = 'قميص قطن أزرق '.repeat(40).trim();
+    const payload = Buffer.from(JSON.stringify({ name }), 'utf8');
+    const cut = payload.indexOf(Buffer.from('ق')) + 1; // one byte into a two-byte letter
+    const customersService = require('../../electron/services/customers.service');
+
+    await new Promise((resolve, reject) => {
+      const req = https.request({
+        hostname: '127.0.0.1',
+        port: TEST_HTTPS_PORT,
+        path: '/api/customers/add',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-token',
+          'X-Branch-Warehouse-Id': '1',
+          'Content-Length': payload.length,
+        },
+        ca: serverCertificate.cert,
+        agent: false,
+      }, (res) => { res.resume(); res.on('end', resolve); });
+      req.on('error', reject);
+      req.write(payload.subarray(0, cut));
+      setTimeout(() => { req.end(payload.subarray(cut)); }, 50);
+    });
+
+    expect(customersService.addCustomer).toHaveBeenLastCalledWith({ name });
+  });
+
   test('rejects catalog requests without a valid bearer token', async () => {
     const response = await makeRequest('/api/products', { headers: { Authorization: '' } });
     expect(response.statusCode).toBe(401);

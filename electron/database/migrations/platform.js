@@ -215,8 +215,25 @@ function migrateCloudSyncV3(dbInstance = db) {
   }
 }
 
+function migrateIdempotencyTable(dbInstance = db) {
+  dbInstance.exec(`
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+        idempotency_key TEXT PRIMARY KEY,
+        user_id INTEGER,
+        action_type TEXT NOT NULL DEFAULT 'financial_tx',
+        request_hash TEXT NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('in_flight', 'completed', 'failed')),
+        response_json TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        completed_at DATETIME
+    );
+    CREATE INDEX IF NOT EXISTS idx_idempotency_created ON idempotency_keys(created_at);
+  `);
+}
+
 module.exports = {
   migrateUIConfigTables,
   migrateOnboardingTables,
   migrateCloudSyncV3,
+  migrateIdempotencyTable,
 };

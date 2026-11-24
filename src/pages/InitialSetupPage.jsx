@@ -7,7 +7,7 @@ import SectorCardsStep from '../components/onboarding/SectorCardsStep.jsx';
 import CatalogPreviewStep from '../components/onboarding/CatalogPreviewStep.jsx';
 import ProvisioningStep from '../components/onboarding/ProvisioningStep.jsx';
 import LaunchSuccessStep from '../components/onboarding/LaunchSuccessStep.jsx';
-import * as authApi from '../api/auth.js';
+import DentalSetupStep from '../components/onboarding/DentalSetupStep.jsx';
 import * as settingsApi from '../api/settings.js';
 import '../components/onboarding/OnboardingWizard.css';
 import './InitialSetupPage.css';
@@ -23,6 +23,7 @@ export default function InitialSetupPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -44,6 +45,16 @@ export default function InitialSetupPage() {
 
     if (!businessName.trim()) {
       setError('يرجى إدخال اسم النشاط التجاري');
+      return;
+    }
+
+    if (!/^[a-z0-9._+-]+@gmail\.com$/i.test(email.trim())) {
+      setError('اكتب بريد Gmail صحيح (name@gmail.com)');
+      return;
+    }
+
+    if (!/^0?1[0125]\d{8}$/.test(phone.replace(/[\s-]/g, ''))) {
+      setError('رقم الهاتف مطلوب، اكتب رقم موبايل مصري صحيح (010XXXXXXXX)');
       return;
     }
 
@@ -70,21 +81,10 @@ export default function InitialSetupPage() {
 
       const res = await createInitialAdmin(username.trim(), password, false, {
         fullName: fullName.trim() || undefined,
-        phone: phone.trim() || undefined,
+        phone: phone.trim(),
+        email: email.trim().toLowerCase(),
       });
       setCreatedUser(res.user);
-
-      // If user profile updates exist
-      if (authApi.updateProfile.isAvailable() && (fullName.trim() || phone.trim())) {
-        try {
-          await authApi.updateProfile({
-            fullName: fullName.trim() || undefined,
-            phone: phone.trim() || undefined,
-          });
-        } catch {
-          // ignore
-        }
-      }
 
       if (res?.recoveryKey) {
         setRecoveryKey(res.recoveryKey);
@@ -277,6 +277,23 @@ export default function InitialSetupPage() {
               />
             </div>
 
+            {/* Gmail */}
+            <div className="launch-field">
+              <label className="launch-label" htmlFor="admin-email">
+                بريد Gmail <span className="field-sub">(Gmail)</span>
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                dir="ltr"
+                className="launch-input"
+                placeholder="yourname@gmail.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+
             {/* Password */}
             <div className="launch-field">
               <label className="launch-label" htmlFor="admin-password">
@@ -348,6 +365,7 @@ export default function InitialSetupPage() {
                   placeholder="010XXXXXXXX"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                  required
                 />
               </div>
             </div>
@@ -458,13 +476,17 @@ export default function InitialSetupPage() {
         {step === 'catalog' && (
           <div className="onboarding-step-wrapper" style={{ width: '100%' }}>
             <OnboardingStepper currentStep={2} />
-            <CatalogPreviewStep
-              sectorKey={selectedSector || 'retail'}
-              storeName={businessName}
-              customSectorName={customSectorName}
-              onBack={handleCatalogStepBack}
-              onNext={handleCatalogStepNext}
-            />
+            {selectedSector === 'maintenance' ? (
+              <DentalSetupStep storeName={businessName} onBack={handleCatalogStepBack} onNext={handleCatalogStepNext} />
+            ) : (
+              <CatalogPreviewStep
+                sectorKey={selectedSector || 'retail'}
+                storeName={businessName}
+                customSectorName={customSectorName}
+                onBack={handleCatalogStepBack}
+                onNext={handleCatalogStepNext}
+              />
+            )}
             {error && <div className="launch-error-banner" style={{ marginTop: '16px' }}>{error}</div>}
           </div>
         )}

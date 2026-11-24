@@ -238,4 +238,20 @@ function syncOnce(database = db) {
   return running;
 }
 
-module.exports = { configure, getStatus, syncOnce, toIso };
+let debounceTimer = null;
+function triggerSyncDebounced(delayMs = 2000) {
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    syncOnce().catch(() => {});
+  }, delayMs);
+  if (debounceTimer && debounceTimer.unref) debounceTimer.unref();
+}
+
+// التزامن التلقائي الفوري فور إنشاء فاتورة جديدة أو حفظ عميل
+try {
+  const eventBus = require('./eventBus.service');
+  eventBus.on('sale:created', () => triggerSyncDebounced(1500));
+  eventBus.on('customer:saved', () => triggerSyncDebounced(3000));
+} catch {}
+
+module.exports = { configure, getStatus, syncOnce, triggerSyncDebounced, toIso };

@@ -97,7 +97,7 @@ async function askAgent(payload, overrides = {}) {
         }
       } else {
         try {
-          result = tool.run(call.args || {});
+          result = await tool.run(call.args || {});
           steps.push({ tool: tool.name, ok: true });
           audit(d, tool, call.args);
         } catch (e) {

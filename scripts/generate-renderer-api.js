@@ -18,6 +18,7 @@ const SECTION_MODULES = [
   [/^Products and variants|^Categories/, 'products'],
   [/^Returns/, 'sales'],
   [/^Backups/, 'settings'],
+  [/^Dental Clinic/, 'dental'],
   [/^Reports/, 'reports'],
   [/^Printing/, 'printing'],
   [/^Customers/, 'customers'],
@@ -49,6 +50,7 @@ const SECTION_MODULES = [
   [/^Screen Designer/, 'uiConfig'],
   [/^Onboarding/, 'onboarding'],
   [/^AI Assistant/, 'ai'],
+  [/^Adaptive Intelligence/, 'ai'],
   [/^Egyptian e-invoice/, 'einvoice'],
   [/^Webhooks/, 'webhooks'],
 ];

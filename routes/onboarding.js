@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const onboardingService = require('../electron/services/onboarding.service');
+const authService = require('../electron/services/auth.service');
 
 router.get('/onboarding/state', (req, res, next) => {
   try {
@@ -38,7 +39,11 @@ router.post('/onboarding/preview', (req, res, next) => {
 
 router.post('/onboarding/provision', (req, res, next) => {
   try {
-    const summary = onboardingService.provisionSectorData(req.body, { username: 'api_admin' });
+    authService.requireAdmin(req.token);
+    const summary = onboardingService.provisionSectorData(req.body, {
+      userId: req.user?.id,
+      username: req.user?.username || 'admin',
+    });
     res.json({ success: true, data: summary });
   } catch (err) {
     next(err);
@@ -47,7 +52,11 @@ router.post('/onboarding/provision', (req, res, next) => {
 
 router.post('/onboarding/reset', (req, res, next) => {
   try {
-    const result = onboardingService.resetOnboarding({ username: 'api_admin' });
+    authService.requireAdmin(req.token);
+    const result = onboardingService.resetOnboarding({
+      userId: req.user?.id,
+      username: req.user?.username || 'admin',
+    });
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);

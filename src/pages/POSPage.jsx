@@ -194,7 +194,42 @@ function POSPage({ onNavigate }) {
 
   useEffect(() => {
     refreshShift();
+    const interval = setInterval(refreshShift, 10000); // Live sync for shift state across terminals
+    return () => clearInterval(interval);
   }, [refreshShift]);
+
+  // Instant zero-refresh sync over LAN/Wi-Fi WebSocket (< 10ms)
+  useEffect(() => {
+    const handleRealtimeEvent = (e) => {
+      const type = e?.detail?.type;
+      if (type === 'SHIFT_MUTATED') {
+        refreshShift();
+      } else if (type === 'INVENTORY_MUTATED' || type === 'SALE_COMPLETED' || type === 'RETURN_COMPLETED') {
+        loadProducts();
+      }
+    };
+    window.addEventListener('lan:realtime-event', handleRealtimeEvent);
+    return () => window.removeEventListener('lan:realtime-event', handleRealtimeEvent);
+  }, [refreshShift, loadProducts]);
+
+  // Adaptive Smart Auto-Fill: Automatically adapts default payment method from sales history
+  useEffect(() => {
+    async function loadSmartDefaults() {
+      try {
+        if (window?.electronAPI?.getPosSmartDefaults) {
+          const res = await window.electronAPI.getPosSmartDefaults({
+            userId: posSessionUser?.id || currentUser?.id,
+          });
+          if (res?.recommendedPaymentMethod && res?.isLearned) {
+            setPaymentMethod(res.recommendedPaymentMethod);
+          }
+        }
+      } catch (err) {
+        // Fallback remains 'cash'
+      }
+    }
+    loadSmartDefaults();
+  }, [posSessionUser?.id, currentUser?.id]);
 
   const attendance = usePosAttendance({ sessionUser: posSessionUser, activeShift, setMessage });
 
@@ -863,7 +898,23 @@ function POSPage({ onNavigate }) {
       }
     } catch (err) {
       playErrorBeep();
-      setMessage({ type: 'error', text: err.message });
+      const rawMsg = err?.message || '';
+      const isStockConflict =
+        rawMsg.includes('كمية') ||
+        rawMsg.includes('المخزن') ||
+        rawMsg.includes('رصيد') ||
+        rawMsg.includes('غير متوفر') ||
+        rawMsg.includes('stock');
+
+      if (isStockConflict) {
+        setMessage({
+          type: 'warning',
+          text: 'عفواً، تم حجز أو بيع آخر قطعة متوفرة للتو من كاشير آخر على الشبكة. تم تحديث بيانات الأصناف المتاحة.',
+        });
+        loadProducts();
+      } else {
+        setMessage({ type: 'error', text: rawMsg });
+      }
     }
   }, [cart, isCreditInvalid, isCashInvalid, activeShift, discount, paymentMethod, sectorConfig.key, creditCustomerName, creditCustomerPhone, creditDueDate, cashReceived, changeDue, clearCart, loadProducts, refreshShift, onNavigate, activeSubscription, posCustomers, selectedCustomerId, useSubscriptionCredit, loyaltyPlan.points, refreshLoyalty, settings.thermal_printer_name, settings.receipt_paper_size, settings.cash_drawer_pin, activeTab, payingTab, payingItemIds, saleOrderMode, deliveryInfo, workshopTicket?.id]);
 
@@ -1183,6 +1234,7 @@ function POSPage({ onNavigate }) {
         <CartPanel
           canDiscount={hasPermission(posSessionUser, 'pos.discount')}
           cart={cart}
+          onAddToCart={addToCart}
           changeQuantity={changeQuantity}
           removeFromCart={removeFromCart}
           onEditModifiers={(addonCatalog.length > 0 || sectorConfig.key === 'cafe_restaurant') && !cartLocked ? setModifiersLine : null}

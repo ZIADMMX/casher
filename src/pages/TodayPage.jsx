@@ -3,6 +3,8 @@ import { useBusinessProfile } from '../contexts/BusinessProfileContext.jsx';
 import { useSettings } from '../contexts/SettingsContext.jsx';
 import { useUser } from '../contexts/UserContext.jsx';
 import LawFirmTodayPage from '../components/legal/LawFirmTodayPage.jsx';
+import DentalTodayView from '../components/dental/DentalTodayView.jsx';
+import CashFlowRunwayCard from '../components/financial/CashFlowRunwayCard.jsx';
 import ShiftOpenModal from '../components/pos/ShiftOpenModal.jsx';
 import ShiftCloseModal from '../components/pos/ShiftCloseModal.jsx';
 import DailyMessagesCard from '../components/DailyMessagesCard.jsx';
@@ -312,6 +314,8 @@ function SectorTodayPage({ onNavigate, currentUser }) {
 
   useEffect(() => {
     loadDailyData();
+    const timer = setInterval(loadDailyData, 15000); // Live sync for sales and drawer balance across terminals
+    return () => clearInterval(timer);
   }, [loadDailyData]);
 
   const handleOpenShift = async ({ openingCash, shiftType, posStation, notes }) => {
@@ -578,6 +582,8 @@ function SectorTodayPage({ onNavigate, currentUser }) {
               </div>
             </div>
           </div>
+
+          <CashFlowRunwayCard />
         </div>
       </div>
 
@@ -870,6 +876,9 @@ export default function TodayPage({ onNavigate, currentUser }) {
 
   if (profileKey === 'law_firm') {
     return <LawFirmTodayPage onNavigate={onNavigate} currentUser={currentUser} />;
+  }
+  if (profileKey === 'maintenance') {
+    return <DentalTodayView onNavigate={onNavigate} currentUser={currentUser} />;
   }
   return <SectorTodayPage onNavigate={onNavigate} currentUser={currentUser} />;
 }

@@ -58,16 +58,43 @@ function registerLanHandlers() {
 
   // Discovery only: reads the server certificate and returns its fingerprint so the
   // user can compare it with the server screen before pairing (central:configure).
-  safeHandle('lan:testConnection', async (_event, targetUrl) => {
+  safeHandle('lan:testConnection', async (_event, payload) => {
     try {
+      const targetUrl = typeof payload === 'string' ? payload : payload?.url;
+      const timeoutMs = (typeof payload === 'object' && payload?.timeoutMs) ? Number(payload.timeoutMs) : 1500;
       if (!targetUrl || typeof targetUrl !== 'string') {
         return { success: false, message: 'عنوان الخادم غير صحيح' };
       }
       const { origin } = getSecureHealthUrl(targetUrl);
-      const { serverInfo, fingerprint256 } = await probeServer(origin);
+      const { serverInfo, fingerprint256 } = await probeServer(origin, timeoutMs);
       return { success: true, serverInfo, fingerprint256 };
     } catch (err) {
       return { success: false, message: err.message };
+    }
+  });
+
+  // Fast Zero-Config Auto-Discovery using UDP broadcast beacon
+  safeHandle('lan:autoDiscover', async (_event, payload) => {
+    try {
+      const timeoutMs = (payload && payload.timeoutMs) ? Number(payload.timeoutMs) : 800;
+      const discovered = await lanServer.discoverLanServers(timeoutMs);
+      return { success: true, servers: discovered };
+    } catch (err) {
+      return { success: false, servers: [], message: err?.message || String(err) };
+    }
+  });
+
+  // Real-Time LAN WebSocket Diagnostics (Broadcaster on Host, Subscriber on Remote Cashier)
+  safeHandle('lan:getRealtimeStatus', () => {
+    try {
+      const lanEventBroadcaster = require('../services/realtime/LanEventBroadcaster');
+      const lanEventSubscriber = require('../services/realtime/LanEventSubscriber');
+      return {
+        broadcaster: lanEventBroadcaster.getStatus(),
+        subscriber: lanEventSubscriber.getStatus(),
+      };
+    } catch (err) {
+      return { error: err?.message || String(err) };
     }
   });
 }

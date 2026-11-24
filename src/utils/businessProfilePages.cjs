@@ -75,12 +75,12 @@ const SECTOR_PAGE_POLICIES = {
   },
   maintenance: {
     allowedPages: [
-      'today', 'pos', 'returns', 'products', 'branches',
-      'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
-      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows', 'maintenance-workshop',
-      'screen-designer', 'profile', 'commissions',
+      'today', 'appointments', 'customers', 'pos', 'returns', 'products', 'branches',
+      'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
+      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
+      'screen-designer', 'profile', 'commissions', 'maintenance-workshop', 'service-reminders',
     ],
-    deniedPages: ['cases', 'salon', 'appointments', 'subscriptions'],
+    deniedPages: ['cases', 'salon', 'subscriptions', 'vehicles', 'work-orders', 'workshop-reports'],
   },
   // The auto workshop is its own sector: own page list, nothing inherited from spare parts or the gym.
   auto_workshop: {

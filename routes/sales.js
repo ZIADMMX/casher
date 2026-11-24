@@ -4,9 +4,16 @@ const salesService = require('../electron/services/sales.service');
 
 router.post('/sales', (req, res, next) => {
   try {
-    const result = salesService.createSale(req.body);
+    const idempotencyKey = req.headers['idempotency-key'] || req.headers['x-idempotency-key'] || req.body?.idempotencyKey;
+    const result = salesService.createSale({ ...req.body, idempotencyKey });
     res.status(201).json({ success: true, ...result });
   } catch (err) {
+    if (err.statusCode === 409 || err.code === 'IDEMPOTENCY_IN_FLIGHT' || err.code === 'IDEMPOTENCY_CONCURRENT_RACE') {
+      return res.status(409).json({ error: err.message, code: err.code || 'IDEMPOTENCY_IN_FLIGHT' });
+    }
+    if (err.statusCode === 422 || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH') {
+      return res.status(422).json({ error: err.message, code: err.code });
+    }
     next(err);
   }
 });

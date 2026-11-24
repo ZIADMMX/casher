@@ -4,6 +4,7 @@ import * as customersApi from '../../api/customers.js';
 import * as subscriptionsApi from '../../api/subscriptions.js';
 import LineIcon from '../icons/LineIcons.jsx';
 import Kpi from './GymKpi.jsx';
+import GymChurnAlertBadge from './GymChurnAlertBadge.jsx';
 import { STATUS, statusOf } from '../../utils/gymMembers.js';
 import { openWhatsapp } from '../../utils/whatsapp.js';
 import { RESULT, WEEKDAYS, analyzeVisits, fromDb, hourLabel, timeLabel } from '../../utils/gymAttendance.js';
@@ -91,6 +92,7 @@ export default function GymMemberProfile({ member, customer, subs, onBack, onRen
             <i className={`gms-pill is-${st.tone}`}>{st.label}</i>
             {member.packageName && <i className="gms-pill is-soft">{member.packageName}</i>}
             <span dir="ltr" className="gmp-code">{member.code}</span>
+            <GymChurnAlertBadge customerId={member.id} />
           </div>
           <p>عضو منذ {day(customer?.created_at)}{member.phone ? <> · <bdi dir="ltr">{member.phone}</bdi></> : null}</p>
         </div>

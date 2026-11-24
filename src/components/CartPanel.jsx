@@ -1,5 +1,6 @@
 import CouponInput from './CouponInput.jsx';
 import PaymentSection from './PaymentSection.jsx';
+import SmartCrossSellBar from './pos/SmartCrossSellBar.jsx';
 import { getCategoryIcon } from './ProductGrid.jsx';
 import { lineKey } from '../utils/cartModifiers.js';
 import {
@@ -29,6 +30,7 @@ function money(value) {
 function CartPanel({
   canDiscount = true,
   cart = [],
+  onAddToCart,
   changeQuantity,
   removeFromCart,
   clearCart,
@@ -306,6 +308,8 @@ function CartPanel({
           </ul>
         )}
       </div>
+
+      <SmartCrossSellBar cart={cart} onAddToCart={onAddToCart} />
 
       {/* Checkout (sticky) */}
       <div className="pos-cart-checkout-section">

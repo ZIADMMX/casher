@@ -1,0 +1,95 @@
+.lan-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  user-select: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Master Node (Host Server) */
+.lan-sync-badge.is-master {
+  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #065F46;
+}
+
+/* Client Terminal (Paired Remote Cashier) */
+.lan-sync-badge.is-client {
+  background: rgba(14, 165, 233, 0.09);
+  border: 1px solid rgba(14, 165, 233, 0.28);
+  color: #0369A1;
+}
+
+/* Standalone / Single Device */
+.lan-sync-badge.is-standalone {
+  background: rgba(100, 116, 139, 0.08);
+  border: 1px solid rgba(100, 116, 139, 0.2);
+  color: #475569;
+}
+
+/* Apple-style Live Status Dot */
+.lan-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.lan-sync-badge.is-master .lan-sync-dot,
+.lan-sync-badge.is-client .lan-sync-dot {
+  background: #10B981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  animation: lan-pulse 2.4s infinite cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.lan-sync-badge.is-standalone .lan-sync-dot {
+  background: #94A3B8;
+}
+
+.lan-sync-icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+@keyframes lan-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+}
+
+/* Dark Mode Adaptation */
+[data-theme='dark'] .lan-sync-badge.is-master,
+.dark .lan-sync-badge.is-master {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #6EE7B7;
+}
+
+[data-theme='dark'] .lan-sync-badge.is-client,
+.dark .lan-sync-badge.is-client {
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(14, 165, 233, 0.4);
+  color: #7DD3FC;
+}
+
+[data-theme='dark'] .lan-sync-badge.is-standalone,
+.dark .lan-sync-badge.is-standalone {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #94A3B8;
+}

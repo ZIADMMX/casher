@@ -7,7 +7,16 @@ import { buildMembers, filterMembers, summarize } from '../../src/utils/gymMembe
 import * as customersApi from '../../src/api/customers.js';
 import * as subscriptionsApi from '../../src/api/subscriptions.js';
 
-vi.mock('../../src/api/bridge.js', () => ({ isBridgeAvailable: () => true }));
+vi.mock('../../src/api/bridge.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    isBridgeAvailable: () => true,
+  };
+});
+vi.mock('../../src/api/ai.js', () => ({
+  evaluateGymMemberChurnRisk: vi.fn(async () => ({ isReliable: false })),
+}));
 vi.mock('../../src/api/customers.js', () => ({
   getAllCustomersWithStats: vi.fn(),
   addCustomer: vi.fn(),

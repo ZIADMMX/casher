@@ -203,6 +203,15 @@ function processReturn({
     // Ignore notification/audit failures during return processing
   }
 
+  try {
+    const eventBus = require('./eventBus.service');
+    eventBus.emit('return:created', {
+      returnId: result.returnId,
+      saleId: parsedSaleId,
+      refundAmount,
+    });
+  } catch {}
+
   return { ...result, refundAmount };
 }
 

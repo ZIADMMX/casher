@@ -1,11 +1,12 @@
 /**
  * Kashiear POS — High-Performance Multi-Policy In-Memory Cache Engine
  * Supports:
- * - LRU (Least Recently Used) Eviction in O(1) time
- * - TTL (Time-To-Live) with dynamic Jitter
- * - Capacity-Bounded Storage (prevents RAM leaks)
- * - Single-Flight Promise Lock (Stampede Guard)
- * - Negative Caching (Penetration Guard)
+ * - Lazy Deletion: Expired items are removed on-demand during access without timer polling overhead.
+ * - LRU (Least Recently Used) Eviction: When capacity limit is reached, the least recently used item is evicted first in O(1) time.
+ * - TTL (Time-To-Live) with dynamic Jitter (avoids thundering herd / cache stampede).
+ * - Capacity-Bounded Storage (strict memory safety, zero RAM leaks).
+ * - Single-Flight Promise Lock (Stampede Guard for concurrent identical queries).
+ * - Negative Caching (Penetration Guard).
  */
 
 class LRUCache {

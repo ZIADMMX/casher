@@ -13,7 +13,6 @@
     "verify:license-time": "node scripts/verify-license-time.js",
     "build": "vite build",
     "test": "npm run test:backend && npm run test:frontend",
-    "agent": "node agent-service/src/server.js",
     "test:backend": "jest --runInBand --cacheDirectory=\"./.jest-cache\"",
     "test:frontend": "vitest run",
     "test:watch": "jest --watch",
@@ -30,12 +29,16 @@
     "package:mac": "npm run verify:license-time && npm run build && npm run rebuild && electron-builder --mac --publish never"
   },
   "jest": {
+    "modulePathIgnorePatterns": [
+      "<rootDir>/.claude/",
+      "<rootDir>/ai-agent-standalone/"
+    ],
     "testPathIgnorePatterns": [
       "/node_modules/",
       "<rootDir>/e2e/",
       "<rootDir>/tests/frontend/",
       "<rootDir>/license-server/",
-      "<rootDir>/agent-service/",
+      "<rootDir>/ai-agent-standalone/",
       "<rootDir>/.claude/"
     ]
   },
@@ -146,7 +149,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-redux": "^9.3.1",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "ws": "^8.23.0"
   },
   "packageManager": "pnpm@12.5.1+sha512.e3f305bc784a2bc89f5ad3b6138889470fae8d2af5f36b61216ec91c2c3d64089775f9de38aac331044ea40f245cb0d5666392dfdf65824e1907ef6a2c62de5f"
 }

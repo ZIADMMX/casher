@@ -10,3 +10,6 @@ export const startLanServer = bridgeMethod('startLanServer');
 export const stopLanServer = bridgeMethod('stopLanServer');
 export const openLanFirewall = bridgeMethod('openLanFirewall');
 export const testLanConnection = bridgeMethod('testLanConnection');
+export const autoDiscoverLanServers = bridgeMethod('autoDiscoverLanServers');
+export const getLanRealtimeStatus = bridgeMethod('getLanRealtimeStatus');
+export const onLanRealtimeEvent = bridgeMethod('onLanRealtimeEvent');

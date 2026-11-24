@@ -1,6 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const authService = require('../electron/services/auth.service');
+const { generateCsrfToken } = require('../electron/security/csrfProtection');
+
+router.get('/auth/csrf-token', (req, res) => {
+  const token = typeof req.csrfToken === 'function' ? req.csrfToken() : generateCsrfToken();
+  res.setHeader('X-CSRF-Token', token);
+  res.json({ csrfToken: token });
+});
 
 router.get('/auth/profile', (req, res, next) => {
   try {
@@ -25,7 +32,9 @@ router.post('/auth/login', (req, res, next) => {
     const { username, password } = req.body;
     // لا نستخدم المستدعي الافتراضي حتى لا يُحفظ توكن الـ API كجلسة افتراضية مشتركة
     const session = authService.login(username, password, 'rest-api');
-    res.json({ success: true, session });
+    const csrfToken = typeof req.csrfToken === 'function' ? req.csrfToken(session?.id) : generateCsrfToken(session?.id);
+    res.setHeader('X-CSRF-Token', csrfToken);
+    res.json({ success: true, session, csrfToken });
   } catch (err) {
     next(err);
   }
@@ -50,6 +59,7 @@ router.get('/auth/session', (req, res, next) => {
 
 router.get('/users', (req, res, next) => {
   try {
+    authService.requireAdmin(req.token);
     res.json(authService.getAllUsers());
   } catch (err) {
     next(err);

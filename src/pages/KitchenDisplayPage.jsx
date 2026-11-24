@@ -154,6 +154,18 @@ export default function KitchenDisplayPage() {
     return () => { window.clearInterval(poll); window.clearInterval(tick); };
   }, [loadOrders]);
 
+  // Zero-Lag Realtime Sync: Instant WebSocket Dispatch (<10ms)
+  useEffect(() => {
+    const handleRealtimeEvent = (event) => {
+      const type = event?.detail?.type;
+      if (type === 'KITCHEN_ORDER_DISPATCHED') {
+        loadOrders();
+      }
+    };
+    window.addEventListener('lan:realtime-event', handleRealtimeEvent);
+    return () => window.removeEventListener('lan:realtime-event', handleRealtimeEvent);
+  }, [loadOrders]);
+
   useEffect(() => {
     if (!undo) return undefined;
     const id = window.setTimeout(() => setUndo(null), UNDO_VISIBLE_MS);

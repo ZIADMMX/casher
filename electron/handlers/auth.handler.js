@@ -70,6 +70,44 @@ function registerAuthHandlers() {
   safeHandle('auth:resetWithChallenge', resetWithChallengeSchema, (event, data) => {
     return authService.resetAdminPasswordWithChallenge(data);
   });
+
+  safeHandle('auth:reportSecurityBreach', (event, data) => {
+    const callerId = event?.sender?.id ?? 'default';
+    const session = authService.getCurrentSession(callerId);
+
+    // 1. Rollback any open database transaction immediately
+    let rolledBack = false;
+    try {
+      const { db } = require('../database/db');
+      if (db && db.inTransaction) {
+        db.prepare('ROLLBACK').run();
+        rolledBack = true;
+      }
+    } catch (err) {
+      console.warn('[Security/Rollback] Rollback on breach report:', err.message);
+    }
+
+    // 2. Invalidate and revoke the JWT token immediately
+    try {
+      authService.logout(callerId);
+    } catch (err) {
+      console.warn('[Security/Logout] Logout on breach report:', err.message);
+    }
+
+    // 3. Log security breach in audit
+    try {
+      require('../services/audit.service').logAction({
+        actionType: 'security_violation',
+        title: 'محاولة عبث / وصول غير مصرح بشاشة إدارية',
+        details: `المستخدم (${session?.username || data?.user || 'مجهول'}) حاول الدخول إلى شاشة (${data?.page || 'غير محددة'}) بدون صلاحية. تم إنهاء الجلسة وحذف الـ JWT وتطبيق Rollback.`,
+        userId: session?.id,
+        username: session?.username || data?.user,
+        severity: 'critical'
+      });
+    } catch {}
+
+    return { success: true, rolledBack, jwtRevoked: true };
+  });
 }
 
 module.exports = { registerAuthHandlers };

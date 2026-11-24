@@ -49,7 +49,9 @@ const {
   migrateUIConfigTables,
   migrateOnboardingTables,
   migrateCloudSyncV3,
+  migrateIdempotencyTable,
 } = require('./platform');
+const { migrateIntelligenceTables } = require('./intelligence');
 const { ensureSalesLedgerGuards, backfillSaleItemCosts } = require('./salesLedger');
 const { ensureKitchenLedger } = require('./kitchenLedger');
 const { ensureDiningTables, allowSplitPayments } = require('./diningTables');
@@ -503,6 +505,8 @@ function runAllMigrations(dbInstance = db) {
   ensureWarrantyClaims(dbInstance);
   ensureGymTraining(dbInstance);
   ensureAutoWorkshop(dbInstance);
+  migrateIdempotencyTable(dbInstance);
+  migrateIntelligenceTables(dbInstance);
 }
 
 module.exports = { runAllMigrations, findLegacySchemaDrift, repairLegacySchemaDrift };

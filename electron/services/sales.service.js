@@ -18,6 +18,7 @@ const loyaltyService = require('./loyalty.service');
 const { resolveModifiers, cleanNote, getCatalog: getAddonCatalog } = require('./modifiers.service');
 const enterpriseRepo = require('../repositories/enterprise.repository');
 const { warrantyUntilFor } = require('./enterprise/workflows');
+const idempotencyService = require('./idempotency.service');
 
 /**
  * Create a new sale transaction.
@@ -41,11 +42,23 @@ function createSale({
   ticketId,
   workOrderId,
   loyaltyRedeemPoints,
+  idempotencyKey,
 }) {
   try {
     const session = getCurrentSession();
     if (!session) {
       throw new Error('يجب تسجيل الدخول أولاً');
+    }
+
+    // فحص مفتاح عدم التكرار (Idempotency Key) لمنع ازدواج العمليات والـ Race Conditions
+    const idempotency = idempotencyService.acquireKey(idempotencyKey, {
+      userId: session?.id,
+      actionType: 'sale',
+      payload: { items, discount, paymentMethod, orderMode, customerId, customerName, loyaltyRedeemPoints, subscriptionId, tableTabId },
+    });
+
+    if (idempotency.isReplay) {
+      return idempotency.response;
     }
     let tableTab = null;
     if (tableTabId !== undefined && tableTabId !== null) {
@@ -395,11 +408,31 @@ function createSale({
       requestedVariantIds: Array.from(requestedByVariant.keys()),
     });
 
-    return {
+    if (orderMode && (!tableTab || tableTab.kitchenStatus === 'new')) {
+      try {
+        eventBus.emit('kitchen:order_dispatched', {
+          saleId,
+          orderMode,
+          itemsCount: verifiedItems?.length || 0,
+          customerName: customerName || null,
+        });
+      } catch {}
+    }
+
+    const response = {
       saleId, totalAmount, tabClosed: tableTab ? tablesRepo.countUnpaidItems(tableTab.id) === 0 : undefined,
       loyalty: loyaltyResult && (loyaltyResult.earned || loyaltyResult.redeemed) ? { ...loyaltyResult, discount: loyaltyRedeem.discount } : undefined,
     };
+
+    if (idempotency.active) {
+      idempotencyService.completeKey(idempotencyKey, response);
+    }
+
+    return response;
   } catch (err) {
+    if (idempotencyKey) {
+      idempotencyService.releaseKey(idempotencyKey, err.message);
+    }
     // سجل أي خطأ حرجي ثم أعد رميه ليتم التعامل معه في طبقة IPC
     logError('CreateSale', err);
     throw err;

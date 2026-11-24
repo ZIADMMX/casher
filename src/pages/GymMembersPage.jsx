@@ -10,6 +10,7 @@ import LineIcon from '../components/icons/LineIcons.jsx';
 import Kpi from '../components/gym/GymKpi.jsx';
 import { AddMemberSheet, PaySheet } from '../components/gym/GymMembersSheets.jsx';
 import GymMemberProfile from '../components/gym/GymMemberProfile.jsx';
+import GymChurnAlertBadge from '../components/gym/GymChurnAlertBadge.jsx';
 import { openWhatsapp } from '../utils/whatsapp.js';
 import { FILTERS, STATUS, buildMembers, filterMembers, summarize } from '../utils/gymMembers.js';
 import '../styles/gymCheckout.css';
@@ -226,7 +227,10 @@ export default function GymMembersPage({ onNavigate, openMemberId = null }) {
                 <span role="cell" data-label="الكود" className="gmp-code" dir="ltr">{m.code}</span>
                 <span role="cell" data-label="الهاتف" dir="ltr" className="gmp-phone">{m.phone || '—'}</span>
                 <span role="cell" data-label="الباقة">{m.packageName || '—'}</span>
-                <span role="cell" data-label="الحالة"><i className={`gms-pill is-${st.tone}`}>{st.label}</i></span>
+                <span role="cell" data-label="الحالة" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                  <i className={`gms-pill is-${st.tone}`}>{st.label}</i>
+                  {m.status === 'active' && <GymChurnAlertBadge customerId={m.id} compact={true} />}
+                </span>
                 <span role="cell" data-label="ينتهي في" className={`gmp-end${m.expiring ? ' is-warn' : ''}`}>
                   {m.endDate ? <><b>{shortDate(m.endDate)}</b>{m.daysLeft !== null && <small>{m.daysLeft} يوم متبقي</small>}</> : '—'}
                 </span>

@@ -1,5 +1,5 @@
 // GENERATED from electron/preload.js by scripts/generate-renderer-api.js. Do not edit by hand.
-// Screen Designer & UI Customization Engine
+// Screen Designer & UI Customization Engine; Screen Designer: rate-limit notice
 import { bridgeMethod } from './bridge.js';
 
 export const getUIConfig = bridgeMethod('getUIConfig');

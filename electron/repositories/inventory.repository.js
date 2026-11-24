@@ -194,6 +194,18 @@ function applyStockChange({
     userId,
     notes
   );
+
+  try {
+    const eventBus = require('../services/eventBus.service');
+    eventBus.emit('inventory:mutated', {
+      warehouseId,
+      variantId,
+      delta,
+      movementType,
+      quantityAfter,
+    });
+  } catch {}
+
   return quantityAfter;
 }
 

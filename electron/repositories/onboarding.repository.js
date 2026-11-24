@@ -420,6 +420,15 @@ function provisionSectorData({
       }
     }
 
+    // 6.2 عيادة الأسنان: تحميل الريبو بينشئ جداولها وقايمة الأسعار الافتراضية. مفيش مرضى تجريبيين، العيادة بتبدأ فاضية.
+    if (sectorKey === 'maintenance') {
+      try {
+        require('./dental.repository');
+      } catch (dErr) {
+        console.warn('Could not prepare dental tables:', dErr.message);
+      }
+    }
+
     // 7. تسجيل سجل تدقيق أمني (Audit Log)
     try {
       const hasAuditTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='cashier_audit_logs'").get();

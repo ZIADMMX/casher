@@ -317,14 +317,21 @@ function consumeCredit(subscriptionId, creditsDeducted = 1, userId = null, saleI
   }
 
   const consumeTx = db.transaction(() => {
-    const newRemaining = Math.max(0, sub.remaining_credits - creditsDeducted);
-    const newStatus = (sub.package_type === 'session_based' && newRemaining === 0) ? 'depleted' : 'active';
-
-    db.prepare(`
+    // Atomic update with strict condition check (prevents TOCTOU overdraw)
+    const updateResult = db.prepare(`
       UPDATE customer_subscriptions 
-      SET remaining_credits = ?, status = ?
-      WHERE id = ?
-    `).run(newRemaining, newStatus, subscriptionId);
+      SET remaining_credits = remaining_credits - ?,
+          status = CASE
+            WHEN package_type = 'session_based' AND remaining_credits - ? = 0 THEN 'depleted'
+            ELSE status
+          END
+      WHERE id = ? AND status = 'active'
+        AND (package_type != 'session_based' OR remaining_credits >= ?)
+    `).run(creditsDeducted, creditsDeducted, subscriptionId, creditsDeducted);
+
+    if (updateResult.changes === 0) {
+      throw new Error(`تعذر خصم الجلسات: رصيد الاشتراك غير كافٍ أو حالته لم تعد نشطة`);
+    }
 
     db.prepare(`
       INSERT INTO subscription_usage_logs (subscription_id, customer_id, user_id, sale_id, credits_deducted, notes)

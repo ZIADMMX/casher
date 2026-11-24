@@ -10,6 +10,8 @@ import App from './App.jsx';
 import './styles/index.css';
 import './styles/sector-gym.css';
 import './styles/sector-workshop.css';
+import './styles/sector-dental.css';
+import './styles/dental-shell.css';
 // Redux & TanStack Query providers
 import { Provider } from 'react-redux';
 import { store } from './app/store';

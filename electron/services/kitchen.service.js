@@ -42,7 +42,12 @@ function updateKitchenOrderStatus({ saleId, roundId, status } = {}) {
     const round = tablesRepo.getRoundState(parsedRoundId);
     if (!round) throw new Error('طلب المطبخ غير موجود أو ليس من طلبات اليوم');
     checkTransition(round.kitchen_status, status, tablesRepo.getRoundLastChange(parsedRoundId));
-    return tablesRepo.moveRound(parsedRoundId, round.kitchen_status, status, session?.id);
+    const result = tablesRepo.moveRound(parsedRoundId, round.kitchen_status, status, session?.id);
+    try {
+      const eventBus = require('./eventBus.service');
+      eventBus.emit('kitchen:order_dispatched', { roundId: parsedRoundId, status, updatedBy: session?.id });
+    } catch {}
+    return result;
   }
 
   const parsedSaleId = parseId(saleId);
@@ -52,7 +57,12 @@ function updateKitchenOrderStatus({ saleId, roundId, status } = {}) {
 
   const lastChange = kitchenRepo.getLastChange(parsedSaleId);
   checkTransition(order.kitchen_status, status, lastChange);
-  return kitchenRepo.moveOrder(parsedSaleId, order.kitchen_status, status, session?.id);
+  const result = kitchenRepo.moveOrder(parsedSaleId, order.kitchen_status, status, session?.id);
+  try {
+    const eventBus = require('./eventBus.service');
+    eventBus.emit('kitchen:order_dispatched', { saleId: parsedSaleId, status, updatedBy: session?.id });
+  } catch {}
+  return result;
 }
 
 module.exports = { getKitchenOrders, updateKitchenOrderStatus };

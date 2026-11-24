@@ -10,6 +10,8 @@ const TOOL_LABELS = {
   getCustomerBalance: 'مديونية العميل',
   getSuppliers: 'الموردين',
   getCurrentShift: 'الوردية الحالية',
+  getAdaptiveAdminRecommendations: 'مقترحات روتين الأدمن',
+  checkFinancialAnomaly: 'فحص الشذوذ المالي',
 };
 
 export default function AgentChat() {
@@ -20,6 +22,18 @@ export default function AgentChat() {
   const [history, setHistory] = useState([]); // what the agent needs: raw conversation
   const [proposal, setProposal] = useState(null);
   const endRef = useRef(null);
+
+  useEffect(() => {
+    const handleAskAI = (event) => {
+      const prompt = event.detail?.prompt;
+      if (prompt) {
+        setOpen(true);
+        setInput(prompt);
+      }
+    };
+    window.addEventListener('ai:ask', handleAskAI);
+    return () => window.removeEventListener('ai:ask', handleAskAI);
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end' });
@@ -82,7 +96,31 @@ export default function AgentChat() {
       </header>
 
       <div className="agent-body" aria-live="polite">
-        {!view.length && <p className="agent-hint">اسأل عن المبيعات، المخزون، العملاء، الموردين أو الوردية.</p>}
+        {!view.length && (
+          <div className="agent-quick-prompts">
+            <p className="agent-hint">اسأل المساعد باللغة الطبيعية عن أي تفاصيل أو توصيات لروتينك:</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.5rem' }}>
+              {['إيه مقترحات شغلي دلوقتي؟', 'ملخص مبيعات الوردية', 'نواقص المخزون'].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  style={{
+                    fontSize: '0.75rem',
+                    padding: '0.25rem 0.5rem',
+                    borderRadius: '12px',
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    color: '#e5e7eb',
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setInput(q)}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {view.map((m, i) => (
           <div key={i} className={`agent-msg agent-${m.role}`}>
             {m.text}

@@ -122,7 +122,13 @@ function generateRecoveryKey() {
   return `REC-${rand.substring(0, 4)}-${rand.substring(4, 8)}-${rand.substring(8, 12)}`;
 }
 
-function createInitialAdmin({ username, password, fullName, phone }, callerId = 'default') {
+// الاسم الكامل بيتقسم لأول/أخير عشان صفحة الملف الشخصي (بتقرا first_name/last_name) ما تطلعش فاضية.
+function splitName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  return { first: parts[0] || null, last: parts.slice(1).join(' ') || null };
+}
+
+function createInitialAdmin({ username, password, fullName, phone, email }, callerId = 'default') {
   if (!isSetupRequired()) {
     throw new Error('تم إنشاء حساب المدير بالفعل');
   }
@@ -142,7 +148,10 @@ function createInitialAdmin({ username, password, fullName, phone }, callerId = 
     passwordHash,
     role: 'admin',
     fullName: fullName ? fullName.trim() : null,
+    firstName: splitName(fullName).first,
+    lastName: splitName(fullName).last,
     phone: phone ? phone.trim() : null,
+    email: email ? email.trim().toLowerCase() : null,
     forcePasswordChange: false,
     recoveryKeyHash,
   });
@@ -807,8 +816,9 @@ function getMyProfile(callerOrToken = 'default') {
     role: profile.system_role_key || profile.role,
     systemRoleKey: profile.system_role_key || null,
     fullName: profile.full_name,
-    firstName: profile.first_name,
-    lastName: profile.last_name,
+    // حسابات قديمة اتسجلت باسم كامل بس: نعرض الأول/الأخير منه بدل ما يبانوا فاضيين.
+    firstName: profile.first_name || splitName(profile.full_name).first,
+    lastName: profile.last_name || (profile.first_name ? null : splitName(profile.full_name).last),
     email: profile.email,
     phone: profile.phone,
     gender: profile.gender,

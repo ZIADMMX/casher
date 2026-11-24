@@ -30,7 +30,19 @@ const getPoints = (customerId) => Number(db.prepare('SELECT loyalty_points FROM 
 const valueOf = (points, settings) => round2((points / 100) * settings.redeemValuePer100);
 
 function addLedger(customerId, saleId, points, reason, baseAmount, note) {
-  db.prepare('UPDATE customers SET loyalty_points = COALESCE(loyalty_points, 0) + ? WHERE id = ?').run(points, customerId);
+  if (points < 0) {
+    const deductPoints = Math.abs(points);
+    const result = db.prepare(`
+      UPDATE customers
+      SET loyalty_points = loyalty_points - ?
+      WHERE id = ? AND loyalty_points >= ?
+    `).run(deductPoints, customerId, deductPoints);
+    if (result.changes === 0) {
+      throw new Error('رصيد نقاط الولاء غير كافٍ أو تم استخدامه في عملية أخرى بالتزامن');
+    }
+  } else {
+    db.prepare('UPDATE customers SET loyalty_points = COALESCE(loyalty_points, 0) + ? WHERE id = ?').run(points, customerId);
+  }
   const balance = getPoints(customerId);
   db.prepare(`INSERT INTO loyalty_ledger (customer_id, sale_id, points, reason, base_amount, balance_after, note) VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .run(customerId, saleId ?? null, points, reason, baseAmount ?? null, balance, note ?? null);

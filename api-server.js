@@ -5,16 +5,35 @@
 
 require('dotenv').config();
 const https = require('node:https');
-const {
-  boosthis,
-  enableTelemetry,
-  mount,
-} = require('@workspace/boosthis-runtime-node');
+let boosthis = null;
+let enableTelemetry = () => {};
+let mount = () => {};
+try {
+  const boost = require('@workspace/boosthis-runtime-node');
+  boosthis = boost.boosthis;
+  enableTelemetry = boost.enableTelemetry;
+  mount = boost.mount;
+} catch {
+  // Gracefully fallback when running under pure CommonJS test runner
+}
 
 const { isProduction } = require('./electron/security/securityHeaders');
 
+// -------------------------------------------------------------
+// Security Gate:
+// api-server.js is an HTTP/REST debugging & development tool only.
+// It is STRICTLY FORBIDDEN and blocked from starting in production.
+// -------------------------------------------------------------
+const isProd = process.env.NODE_ENV === 'production' || isProduction();
+if (isProd && require.main === module) {
+  console.error('\n[SECURITY ERROR] api-server.js cannot be executed in production environment!');
+  console.error('[SECURITY ERROR] Port 5000/5001 is closed in production to prevent local/network exposure.');
+  console.error('[SECURITY ERROR] All production application communication is strictly isolated to Electron IPC.\n');
+  process.exit(1);
+}
+
 // The monitoring dashboard and its telemetry are development tools; production sends nothing out and exposes no dashboard.
-if (!isProduction()) {
+if (!isProd) {
   enableTelemetry({
     installId: process.env.BOOSTHIS_INSTALL_ID,
     inviteKey: process.env.BOOSTHIS_INVITE_KEY,
@@ -24,6 +43,7 @@ if (!isProduction()) {
 
 const express = require('express');
 const { applyCorsPolicy } = require('./electron/security/corsPolicy');
+const { csrfProtection, csrfTokenHandler } = require('./electron/security/csrfProtection');
 
 // Database initialization & unified migrations
 const { runAllMigrations } = require('./electron/database/db');
@@ -54,9 +74,9 @@ app.disable('x-powered-by');
 // -------------------------------------------------------------
 // Boosthis Performance Monitoring & Local Dashboard
 // -------------------------------------------------------------
-if (!isProduction()) {
+if (!isProduction() && typeof boosthis === 'function') {
   app.use(boosthis({ bubble: true }));
-  mount(app);
+  if (typeof mount === 'function') mount(app);
 }
 
 // -------------------------------------------------------------
@@ -88,6 +108,11 @@ app.use((req, res, next) => {
 // -------------------------------------------------------------
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// -------------------------------------------------------------
+// Middleware: Anti-CSRF Protection
+// -------------------------------------------------------------
+app.use(csrfProtection());
 
 // -------------------------------------------------------------
 // Middleware: Rate Limiter
@@ -122,6 +147,7 @@ const rootHandler = (req, res) => {
       'POST /api/auth/login',
       'POST /api/auth/logout',
       'GET  /api/auth/session',
+      'GET  /api/auth/csrf-token',
       'GET  /api/auth/profile',
       'PUT  /api/auth/profile',
       'GET  /api/products',
@@ -154,15 +180,36 @@ const rootHandler = (req, res) => {
   });
 };
 
-app.get('/', rootHandler);
-app.get('/api', rootHandler);
+// Root Discovery Endpoint - Requires Bearer JWT
+const requireRootAuth = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  if (!token) {
+    return res.status(401).json({ error: 'رمز الدخول (Bearer Token) مطلوب للوصول إلى الخادم' });
+  }
+  const session = authService.getCurrentSession(token);
+  if (!session) {
+    return res.status(401).json({ error: 'رمز الدخول غير صالح أو منتهي الصلاحية' });
+  }
+  req.user = session;
+  req.token = token;
+  next();
+};
+
+app.get('/', requireRootAuth, rootHandler);
+app.get('/api', requireRootAuth, rootHandler);
+app.get('/api/csrf-token', csrfTokenHandler);
 
 // -------------------------------------------------------------
 // Middleware: Security & Permissions Guard for /api
 // -------------------------------------------------------------
 app.use('/api', (req, res, next) => {
-  // 1. استثناء المسارات العامة (تسجيل الدخول وفحص صحة الخادم فقط)
-  if ((req.path === '/auth/login' && req.method === 'POST') || req.path === '/system/health') {
+  // 1. استثناء المسارات العامة (تسجيل الدخول وفحص رمز CSRF فقط)
+  if (
+    (req.path === '/auth/login' && req.method === 'POST') ||
+    req.path === '/auth/csrf-token' ||
+    req.path === '/csrf-token'
+  ) {
     return next();
   }
 
@@ -192,7 +239,36 @@ app.use('/api', (req, res, next) => {
       try {
         authService.requirePermission(permission, token);
       } catch (err) {
-        return res.status(403).json({ error: err.message || 'غير مصرح لك بتنفيذ هذا الإجراء' });
+        // Rollback active database transaction immediately
+        try {
+          const { db } = require('./electron/database/db');
+          if (db && db.inTransaction) {
+            db.prepare('ROLLBACK').run();
+            console.warn(`[AccessControl/Rollback] HTTP Transaction rolled back due to permission breach on ${req.path}`);
+          }
+        } catch {}
+
+        // Revoke token immediately
+        try {
+          authService.logout(token);
+        } catch {}
+
+        // Log critical audit
+        try {
+          require('./electron/services/audit.service').logAction({
+            actionType: 'security_violation',
+            title: 'محاولة عبث عبر REST API',
+            details: `المستخدم (${session?.username || 'مجهول'}) حاول الوصول للمسار (${req.path}) بدون الصلاحية (${permission}). تم تطبيق Rollback وإلغاء الـ JWT فوراً.`,
+            userId: session?.id,
+            username: session?.username,
+            severity: 'critical'
+          });
+        } catch {}
+
+        return res.status(403).json({
+          error: 'تم إنهاء الجلسة وحذف رمز الـ JWT وتطبيق Rollback لمحاولة إجراء غير مصرح به.',
+          breach: true
+        });
       }
     }
     // المسارات غير المقيدة بصلاحية محددة يسمح بها طالما أن المستخدم مسجل دخول
@@ -247,28 +323,37 @@ const PORT       = Number(process.env.PORT)       || 5000;
 const HTTPS_PORT = Number(process.env.HTTPS_PORT) || 5001;
 const HOST       = '127.0.0.1';
 
-// HTTP Server (local tools / backward compat)
-const httpServer = app.listen(PORT, HOST, () => {
-  console.log(`\n======================================================`);
-  console.log(`Kashiear POS REST API Server is running via Express!`);
-  console.log(`  HTTP  -> http://${HOST}:${PORT}`);
-  console.log(`  HTTPS -> https://${HOST}:${HTTPS_PORT}`);
-  console.log(`Health: http://${HOST}:${PORT}/api`);
-  console.log(`======================================================\n`);
-});
-
-// HTTPS Server
+let httpServer = null;
 let httpsServer = null;
-try {
-  const { getOrCreateCert } = require('./electron/security/sslCert');
-  const sslCreds = getOrCreateCert();
-  httpsServer = https
-    .createServer({ key: sslCreds.key, cert: sslCreds.cert }, app)
-    .listen(HTTPS_PORT, HOST, () => {
-      console.log(`[API] HTTPS listening on https://${HOST}:${HTTPS_PORT}`);
-    });
-} catch (err) {
-  console.error('[API] HTTPS unavailable:', err.message);
+
+// Only start the network listener if NOT in production AND explicitly launched
+const shouldListen = !isProd && (require.main === module || process.env.ENABLE_DEV_API_SERVER === 'true');
+
+if (shouldListen) {
+  // HTTP Server (local tools / backward compat / dev debugging only)
+  httpServer = app.listen(PORT, HOST, () => {
+    console.log(`\n======================================================`);
+    console.log(`[DEV/DEBUG ONLY] Kashiear POS REST API Server is running!`);
+    console.log(`  HTTP  -> http://${HOST}:${PORT}`);
+    console.log(`  HTTPS -> https://${HOST}:${HTTPS_PORT}`);
+    console.log(`  JWT Auth is ENFORCED on all endpoints.`);
+    console.log(`======================================================\n`);
+  });
+
+  // HTTPS Server
+  try {
+    const { getOrCreateCert } = require('./electron/security/sslCert');
+    const sslCreds = getOrCreateCert();
+    httpsServer = https
+      .createServer({ key: sslCreds.key, cert: sslCreds.cert }, app)
+      .listen(HTTPS_PORT, HOST, () => {
+        console.log(`[API] HTTPS listening on https://${HOST}:${HTTPS_PORT}`);
+      });
+  } catch (err) {
+    console.error('[API] HTTPS unavailable:', err.message);
+  }
+} else if (isProd) {
+  console.log('[SECURITY] api-server network listening is DISABLED in production environment.');
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

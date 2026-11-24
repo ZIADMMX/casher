@@ -4,6 +4,8 @@ import CaseDetailsModal from '../components/legal/CaseDetailsModal.jsx';
 import DailyDocketModal from '../components/legal/DailyDocketModal.jsx';
 import LegalHero from '../components/legal/LegalHero.jsx';
 import CaseFormModal from '../components/legal/CaseFormModal.jsx';
+import LegalDeadlineCountdownBadge from '../components/legal/LegalDeadlineCountdownBadge.jsx';
+import CaseProfitabilityCard from '../components/legal/CaseProfitabilityCard.jsx';
 import { useUser } from '../contexts/UserContext.jsx';
 import * as customersApi from '../api/customers.js';
 import * as legalApi from '../api/legal.js';
@@ -429,15 +431,34 @@ export default function CasesPage({
                               <span style={{ inlineSize: `${fee.percent}%` }} />
                             </span>
                             <span className="legal-cases-sub">{fee.settled ? 'مسدد بالكامل' : `متبقٍ ${formatMoney(fee.remaining)} ج.م`}</span>
+                            <div style={{ marginTop: '4px' }}>
+                              <CaseProfitabilityCard caseId={c.id} compact={true} />
+                            </div>
                           </>
                         ) : (
                           <>
                             <span><strong>{formatMoney(fee.paid)}</strong> ج.م</span>
                             <span className="legal-cases-sub">{c.billing_type === 'hourly' ? 'أتعاب بالساعة' : 'بدون أتعاب متفق عليها'}</span>
+                            <div style={{ marginTop: '4px' }}>
+                              <CaseProfitabilityCard caseId={c.id} compact={true} />
+                            </div>
                           </>
                         )}
                       </td>
-                      <td><span className={`legal-cases-status ${c.status}`}>{statusLabel}</span></td>
+                      <td>
+                        <span className={`legal-cases-status ${c.status}`}>{statusLabel}</span>
+                        {(c.status === 'judged' || c.verdict_date) && (
+                          <div style={{ marginTop: '4px' }}>
+                            <LegalDeadlineCountdownBadge
+                              caseId={c.id}
+                              verdictDate={c.verdict_date}
+                              caseType={c.case_type}
+                              status={c.status}
+                              compact={true}
+                            />
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <div className="legal-cases-actions">
                           <button type="button" title="فتح ملف القضية" aria-label={`فتح ملف القضية ${c.case_number}`} onClick={() => openCase(c.id, 'details')}>

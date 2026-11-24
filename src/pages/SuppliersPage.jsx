@@ -44,6 +44,8 @@ function SuppliersPage({ onNavigate }) {
   const [showLedgerModal, setShowLedgerModal] = useState(false);
   const [ledgerData, setLedgerData] = useState(null);
   const [selectedInvoicePreview, setSelectedInvoicePreview] = useState(null);
+  const [anomalyAlert, setAnomalyAlert] = useState(null);
+  const [confirmAnomalyOverride, setConfirmAnomalyOverride] = useState(false);
 
   // Forms
   const [supplierForm, setSupplierForm] = useState({
@@ -102,6 +104,13 @@ function SuppliersPage({ onNavigate }) {
     }
     // The stock aside is optional: a user without the stock permission simply does not see it.
     try {
+      if (window?.electronAPI?.getDynamicLowStock) {
+        const dynamicRows = await window.electronAPI.getDynamicLowStock({ onlyLowStock: true });
+        if (Array.isArray(dynamicRows) && dynamicRows.length > 0) {
+          setLowStock(dynamicRows);
+          return;
+        }
+      }
       const rows = await inventoryApi.getInventoryStock({ lowStockOnly: true });
       setLowStock(Array.isArray(rows) ? rows : []);
     } catch {
@@ -343,6 +352,39 @@ function SuppliersPage({ onNavigate }) {
     [purchaseForm.items]
   );
 
+  // In-line Anomaly Prevention: Mathematical verification of purchase totals and item margins
+  useEffect(() => {
+    if (!purchaseForm.supplierId || purchaseCalculatedTotal <= 0) {
+      setAnomalyAlert(null);
+      setConfirmAnomalyOverride(false);
+      return;
+    }
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        if (window?.electronAPI?.verifySupplierInvoice) {
+          const res = await window.electronAPI.verifySupplierInvoice({
+            supplierId: purchaseForm.supplierId,
+            totalAmount: purchaseCalculatedTotal,
+            items: purchaseForm.items,
+          });
+          if (active) {
+            setAnomalyAlert(res?.isAnomaly ? res : null);
+            if (!res?.isAnomaly) setConfirmAnomalyOverride(false);
+          }
+        }
+      } catch (err) {
+        console.warn('تعذر فحص شذوذ الفاتورة:', err);
+      }
+    }, 150);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [purchaseForm.supplierId, purchaseCalculatedTotal, purchaseForm.items]);
+
   // "Create a supply order" from the low-stock list: one line per short item, suggested quantity = up to twice its reorder level.
   const openRestockPurchase = () => {
     const seen = new Set();
@@ -361,7 +403,7 @@ function SuppliersPage({ onNavigate }) {
         product_name: row.product_name,
         size: row.size || '',
         color: row.color || '',
-        quantity: Math.max(Math.ceil(row.reorder_level * 2 - row.quantity), 1),
+        quantity: row.suggestedOrderQty || Math.max(Math.ceil((row.reorder_level || row.reorderPoint || 5) * 2 - (row.quantity ?? row.current_stock ?? 0)), 1),
         purchase_price: variant?.purchase_price ? String(variant.purchase_price) : '',
         selling_price: variant?.selling_price ? String(variant.selling_price) : '',
       });
@@ -380,6 +422,11 @@ function SuppliersPage({ onNavigate }) {
       }
       if (purchaseForm.items.length === 0) {
         alert('يجب إضافة صنف واحد على الأقل');
+        return;
+      }
+
+      if (anomalyAlert?.isAnomaly && !confirmAnomalyOverride) {
+        alert('تنبيه: تم رصد شذوذ أو هامش ربح سالب في الفاتورة. يرجى مراجعة التنبيه وتأكيد المبالغ للمتابعة.');
         return;
       }
 
@@ -618,12 +665,24 @@ function SuppliersPage({ onNavigate }) {
             <div className="sp-aside__head"><h2>تحت حد الطلب</h2><span className="sp-pill is-warn">{lowStock.length} صنف</span></div>
             <p>من أرصدة المخزن مباشرة. أنشئ أمر توريد بالكميات المقترحة.</p>
             <ul>
-              {lowStock.slice(0, 5).map((row) => (
-                <li key={`${row.warehouse_id}-${row.variant_id}`}>
-                  <div><b>{row.product_name}</b><small><bdi>{[row.size, row.color].filter(Boolean).join(' · ') || row.sku || row.warehouse_name}</bdi></small></div>
-                  <span className={`sp-pill ${row.quantity <= 0 ? 'is-bad' : 'is-warn'}`}>{row.quantity <= 0 ? 'نفدت' : `${row.quantity} متبقي`}</span>
-                </li>
-              ))}
+              {lowStock.slice(0, 5).map((row) => {
+                const qty = row.quantity ?? row.current_stock ?? 0;
+                return (
+                  <li key={`${row.warehouse_id || 'main'}-${row.variant_id}`}>
+                    <div>
+                      <b>{row.product_name}</b>
+                      <small>
+                        <bdi>
+                          {[row.size, row.color].filter(Boolean).join(' · ') || row.sku || row.warehouse_name || 'عام'}
+                        </bdi>
+                      </small>
+                    </div>
+                    <span className={`sp-pill ${qty <= 0 ? 'is-bad' : 'is-warn'}`}>
+                      {qty <= 0 ? 'نفدت' : (row.daysRemaining != null ? `متبقي ${row.daysRemaining} يوم` : `${qty} متبقي`)}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
             <div className="sp-aside__acts">
               <button type="button" className="sp-btn is-primary" onClick={openRestockPurchase}>إنشاء أمر توريد</button>
@@ -796,8 +855,51 @@ function SuppliersPage({ onNavigate }) {
 
               <p className="sp-stocknote"><LineIcon name="check" size={16} strokeWidth={3} />{purchaseUnits} قطعة هتتضاف لرصيد المخزن عند الحفظ</p>
 
+              {anomalyAlert?.isAnomaly && (
+                <div
+                  className={`sp-anomaly-box severity-${anomalyAlert.severity}`}
+                  style={{
+                    margin: '0.85rem 0',
+                    padding: '0.75rem 1rem',
+                    borderRadius: '8px',
+                    background: anomalyAlert.severity === 'high' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                    border: `1px solid ${anomalyAlert.severity === 'high' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)'}`,
+                    color: '#f9fafb',
+                    fontSize: '0.82rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, marginBottom: '0.35rem', color: anomalyAlert.severity === 'high' ? '#f87171' : '#fbbf24' }}>
+                    <span>⚠️</span>
+                    <span>تنبيه تدقيق استباقي لمنع أخطاء الإدخال:</span>
+                  </div>
+                  <ul style={{ margin: '0 0 0.5rem 0', paddingRight: '1.25rem', lineHeight: '1.4' }}>
+                    {anomalyAlert.warnings.map((w, idx) => (
+                      <li key={idx} style={{ marginBottom: '0.2rem' }}>
+                        <div>{w.message}</div>
+                        {w.detail && <small style={{ color: '#9ca3af', display: 'block' }}>{w.detail}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 600, background: 'rgba(0,0,0,0.25)', padding: '0.35rem 0.6rem', borderRadius: '6px' }}>
+                    <input
+                      type="checkbox"
+                      checked={confirmAnomalyOverride}
+                      onChange={(e) => setConfirmAnomalyOverride(e.target.checked)}
+                    />
+                    <span>أؤكد أن هذه الأرقام صحيحة وليست خطأ إدخال أو صفر إضافي</span>
+                  </label>
+                </div>
+              )}
+
               <footer className="sp-dialog__foot">
-                <button type="submit" className="sp-btn is-primary">حفظ الفاتورة <LineIcon name="check" size={16} /></button>
+                <button
+                  type="submit"
+                  className="sp-btn is-primary"
+                  disabled={anomalyAlert?.isAnomaly && !confirmAnomalyOverride}
+                  title={anomalyAlert?.isAnomaly && !confirmAnomalyOverride ? 'يرجى تأكيد صحة الأرقام أولاً' : ''}
+                >
+                  حفظ الفاتورة <LineIcon name="check" size={16} />
+                </button>
                 <button type="button" className="sp-btn" onClick={() => setShowNewPurchaseModal(false)}>إلغاء</button>
                 <span>{purchaseForm.items.length} أصناف · {purchaseUnits} قطعة</span>
               </footer>

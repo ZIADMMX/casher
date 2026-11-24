@@ -305,6 +305,7 @@ const createSaleSchema = v.object({
   dueDate: v.string('تاريخ الاستحقاق غير صالح').optional().nullable(),
   tableTabId: v.number('رقم حساب الطاولة غير صالح').int('رقم حساب الطاولة غير صالح').positive('رقم حساب الطاولة غير صالح').optional().nullable(),
   ticketId: v.number('رقم تذكرة الصيانة غير صالح').int('رقم تذكرة الصيانة غير صالح').positive('رقم تذكرة الصيانة غير صالح').optional().nullable(),
+  idempotencyKey: v.string('مفتاح عدم التكرار غير صالح').optional().nullable(),
 }).refine((data) => {
   if (data.paymentMethod === 'credit') {
     if (!data.customerName || !data.customerName.trim()) {
@@ -629,7 +630,10 @@ const createAdminSchema = v.object({
   username: v.string('اسم المستخدم مطلوب').min(2, 'اسم المستخدم يجب ألا يقل عن حرفين'),
   password: v.string('كلمة المرور مطلوبة').min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل'),
   fullName: v.string('الاسم غير صالح').max(100).optional().nullable(),
-  phone: v.string('رقم الهاتف غير صالح').max(30).optional().nullable(),
+  phone: v.string('رقم الهاتف مطلوب').max(30)
+    .refine((p) => /^0?1[0125]\d{8}$/.test(p.replace(/[\s-]/g, '')), 'رقم الهاتف غير صالح، اكتب رقم موبايل مصري صحيح'),
+  email: v.string('بريد Gmail مطلوب').max(254)
+    .refine((e) => /^[a-z0-9._+-]+@gmail\.com$/i.test(e.trim()), 'اكتب بريد Gmail صحيح (name@gmail.com)'),
 });
 
 const addUserSchema = v.object({

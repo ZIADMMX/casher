@@ -19,7 +19,17 @@ function registerPrintHandlers() {
   });
 
   safeHandle('print:openCashDrawer', (event, options) => {
-    authService.requireAuth();
+    const session = authService.requireAuth();
+    try {
+      const eventBus = require('../services/eventBus.service');
+      eventBus.emit('fraud:alert_dispatched', {
+        actionType: 'manual_drawer_open',
+        userId: session?.id,
+        username: session?.username,
+        reason: 'فتح الدرج يدوياً بدون عملية بيع مسجلة',
+        timestamp: Date.now(),
+      });
+    } catch {}
     return openCashDrawer(options);
   });
 

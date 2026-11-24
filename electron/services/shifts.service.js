@@ -2,6 +2,7 @@ const shiftsRepo = require('../repositories/shifts.repository');
 const NotificationsService = require('./notifications.service');
 const { requireAuth, getCurrentSession } = require('./auth.service');
 const attendanceService = require('./attendance.service');
+const eventBus = require('./eventBus.service');
 
 function getCurrentShift() {
   const session = requireAuth();
@@ -81,6 +82,10 @@ function openShift({ openingCash = 0, shiftType = 'morning', posStation = 'ال�
       username: session.username,
       severity: 'success',
     });
+  } catch {}
+
+  try {
+    eventBus.emit('shift:mutated', { shiftId: newShift.id, type: 'open', session });
   } catch {}
 
   return newShift;
@@ -177,6 +182,10 @@ function closeShift({ shiftId, actualCash, cashBreakdown, notes } = {}) {
     }
   } catch {}
 
+  try {
+    eventBus.emit('shift:mutated', { shiftId: targetShiftId, type: 'close', session });
+  } catch {}
+
   return closedShift;
 }
 
@@ -247,6 +256,10 @@ function addShiftExpense({ shiftId, amount, category, notes } = {}) {
       username: session.username,
       severity: 'warning',
     });
+  } catch {}
+
+  try {
+    eventBus.emit('shift:mutated', { shiftId: targetShiftId, type: 'expense', amount: expenseAmount, category, session });
   } catch {}
 
   return { id, success: true };
