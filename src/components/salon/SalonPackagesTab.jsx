@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import * as customersApi from '../../api/customers.js';
 import * as salonApi from '../../api/salon.js';
 import { money, num } from '../crm/crmFormat.js';
 import { HrEmpty } from '../hr/HrLayout.jsx';
@@ -17,14 +18,13 @@ function includedNames(pkg, services) {
   }
 }
 
-// Selling a package to a customer is not here on purpose: the subscribe call takes no payment,
-// so it belongs to the POS checkout, not a back-office button.
 export default function SalonPackagesTab() {
   const { data, loading, busy, error, notice, setError, run } = useSalonLoad(useCallback(async () => {
-    const [packages, services] = await Promise.all([salonApi.getAllSalonPackages(), salonApi.getAllSalonServices()]);
-    return { packages: packages || [], services: services || [] };
+    const [packages, services, customers] = await Promise.all([salonApi.getAllSalonPackages(), salonApi.getAllSalonServices(), customersApi.getAllCustomersWithStats()]);
+    return { packages: packages || [], services: services || [], customers: customers || [] };
   }, []));
   const [form, setForm] = useState(null);
+  const [sale, setSale] = useState(null); // { pkg, customerId, paymentMethod }
   const packages = data?.packages || [];
   const services = data?.services || [];
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
@@ -49,9 +49,15 @@ export default function SalonPackagesTab() {
     if (ok) setForm(null);
   }
 
+  async function sell() {
+    if (!sale.customerId) { setError('اختار العميل.'); return; }
+    const ok = await run(() => salonApi.subscribeCustomerToSalonPackage({ package_id: sale.pkg.id, customer_id: Number(sale.customerId), paymentMethod: sale.paymentMethod }), 'تم بيع الكارت وتسجيل الفلوس في الوردية.');
+    if (ok) setSale(null);
+  }
+
   return (
     <>
-      {!form && <SalonAlert error={error} notice={notice} />}
+      {!form && !sale && <SalonAlert error={error} notice={notice} />}
       <section className="hr-card">
         <header className="hr-card-head">
           <div>
@@ -67,7 +73,7 @@ export default function SalonPackagesTab() {
         ) : (
           <div className="hr-table-wrap">
             <table className="hr-table">
-              <thead><tr><th>الباقة</th><th>السعر</th><th>الزيارات</th><th>الصلاحية</th><th>سعر الزيارة</th><th>الخدمات المشمولة</th></tr></thead>
+              <thead><tr><th>الباقة</th><th>السعر</th><th>الزيارات</th><th>الصلاحية</th><th>سعر الزيارة</th><th>الخدمات المشمولة</th><th><span className="sr-only">إجراءات</span></th></tr></thead>
               <tbody>
                 {packages.map((p) => {
                   const names = includedNames(p, services);
@@ -79,6 +85,12 @@ export default function SalonPackagesTab() {
                       <td>{num(p.validity_days)} يوم</td>
                       <td>{money(Math.round((p.price / p.total_visits) * 100) / 100)}</td>
                       <td>{names.length ? <div className="salon-chip-row">{names.map((n) => <span key={n} className="hr-pill">{n}</span>)}</div> : <span className="hr-dash">كل الخدمات</span>}</td>
+                      <td>
+                        <div className="hr-row-actions">
+                          <button type="button" className="hr-btn is-sm is-primary" disabled={busy} onClick={() => setSale({ pkg: p, customerId: '', paymentMethod: 'cash' })}>بيع لعميل</button>
+                          <button type="button" className="hr-btn is-sm" disabled={busy} onClick={() => run(() => salonApi.setSalonPackageActive(p.id, false), 'اتوقفت الباقة.')}>إيقاف</button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -87,6 +99,23 @@ export default function SalonPackagesTab() {
           </div>
         )}
       </section>
+
+      {sale && (
+        <SalonFormModal isOpen onClose={() => setSale(null)} title={`بيع ${sale.pkg.name}`} subtitle={`${money(sale.pkg.price)} · الصلاحية بتبدأ النهارده.`} onSubmit={sell} busy={busy} error={error} submitLabel={`تحصيل ${money(sale.pkg.price)}`}>
+          <Field label="العميل *" wide>
+            <select className="hr-select" value={sale.customerId} onChange={(e) => setSale((s) => ({ ...s, customerId: e.target.value }))} required>
+              <option value="">اختار العميل</option>
+              {(data?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>)}
+            </select>
+          </Field>
+          <Field label="طريقة الدفع" wide>
+            <select className="hr-select" value={sale.paymentMethod} onChange={(e) => setSale((s) => ({ ...s, paymentMethod: e.target.value }))}>
+              <option value="cash">كاش</option>
+              <option value="card">فيزا</option>
+            </select>
+          </Field>
+        </SalonFormModal>
+      )}
 
       {form && (
         <SalonFormModal isOpen onClose={() => setForm(null)} title="باقة جديدة" subtitle="الصلاحية بتبدأ من يوم ما العميل يشتري الكارت." onSubmit={save} busy={busy} error={error} submitLabel="إضافة الباقة">

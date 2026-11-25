@@ -43,3 +43,30 @@ export function summarizeAppointments(appointments = []) {
 export function stylistName(person) {
   return person?.full_name || person?.stylist_name || person?.username || person?.stylist_username || '—';
 }
+
+export const CHAIR_STATUS = {
+  available: { label: 'فاضي', tone: 'success' },
+  occupied: { label: 'مشغول', tone: 'warning' },
+  cleaning: { label: 'بيتنضّف', tone: 'info' },
+  maintenance: { label: 'صيانة', tone: 'danger' },
+};
+
+export const STATION_TYPES = {
+  barber_chair: 'كرسي حلاقة',
+  hair_styling: 'تصفيف واستشوار',
+  skincare: 'عناية بالبشرة',
+  spa: 'سبا',
+  pedicure: 'باديكير',
+  vip_room: 'غرفة VIP',
+};
+
+/**
+ * What the customer pays at checkout, for the screen only: the main process recomputes it from the database.
+ * A package card pays the whole service up front; otherwise the coupon discount applies.
+ */
+export function checkoutTotals(servicePrice, { subscriptionId, coupon, tipAmount } = {}) {
+  const price = Number(servicePrice) || 0;
+  const discount = subscriptionId ? price : Math.min(price, Number(coupon?.discountAmount) || 0);
+  const tip = Math.max(0, Number(tipAmount) || 0);
+  return { price, discount, tip, total: price - discount + tip };
+}

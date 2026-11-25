@@ -75,12 +75,20 @@ function createPackage(data) {
 
 function subscribeCustomerToPackage(data) {
   if (!data.package_id || !data.customer_id) throw new Error('الباقة والعميل مطلوبان');
-  return salonRepo.subscribeCustomerToPackage(data);
+  const session = getCurrentSession();
+  return salonRepo.subscribeCustomerToPackage({ ...data, userId: session?.id || null });
 }
 
-function getCustomerActiveSubscriptions(customerId) {
-  if (!customerId) return [];
-  return salonRepo.getCustomerActiveSubscriptions(customerId);
+function setPackageActive(id, active) {
+  if (!id) throw new Error('معرف الباقة مطلوب');
+  return salonRepo.setPackageActive(id, active);
+}
+
+// رقم العميل (id) أو { phone } لو العميل على الكرسي غير مسجل.
+function getCustomerActiveSubscriptions(customer) {
+  if (!customer) return [];
+  if (typeof customer === 'object' && !String(customer.phone || '').trim()) return [];
+  return salonRepo.getCustomerActiveSubscriptions(customer);
 }
 
 // 4. الحجوزات وجدول المواعيد مع فحص التعارض وتذكير واتساب
@@ -93,18 +101,25 @@ function createAppointment(data) {
   if (!data.customer_name || !data.customer_name.trim()) throw new Error('اسم العميل مطلوب');
   if (!data.appointment_date || !data.start_time) throw new Error('تاريخ ووقت الموعد مطلوبان');
 
-  // فحص عدم تعارض موعد الكرسي لو تم تحديده
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(data.start_time)) throw new Error('الساعة غير صحيحة');
+
+  // الفحص على كل مدة الخدمة، مش على وقت البداية بس.
+  const service = salonRepo.getServiceById(data.service_id);
+  if (!service) throw new Error('الخدمة المطلوبة غير موجودة');
+  const endMin = Number(data.start_time.slice(0, 2)) * 60 + Number(data.start_time.slice(3)) + (service.duration_minutes || 30);
+  if (endMin > 24 * 60) throw new Error('الميعاد لازم يخلص قبل نهاية اليوم');
+  const endTime = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+
   if (data.chair_id) {
-    const conflict = salonRepo.findChairConflict(data.chair_id, data.appointment_date, data.start_time);
+    const conflict = salonRepo.findChairConflict(data.chair_id, data.appointment_date, data.start_time, endTime);
 
     if (conflict) {
       throw new Error(`الكرسي محجوز بالفعل في هذا التوقيت للعميل (${conflict.customer_name})`);
     }
   }
 
-  // فحص عدم تعارض المصفف لو تم تحديده
   if (data.stylist_id) {
-    const conflictStylist = salonRepo.findStylistConflict(data.stylist_id, data.appointment_date, data.start_time);
+    const conflictStylist = salonRepo.findStylistConflict(data.stylist_id, data.appointment_date, data.start_time, endTime);
 
     if (conflictStylist) {
       throw new Error(`المصفف مرتبط بحجز آخر في هذا الوقت للعميل (${conflictStylist.customer_name})`);
@@ -266,6 +281,11 @@ function createCoupon(data = {}) {
   return salonRepo.createCoupon(data);
 }
 
+function setCouponActive(id, active) {
+  if (!id) throw new Error('معرف الكوبون مطلوب');
+  return salonRepo.setCouponActive(id, active);
+}
+
 function deleteCoupon(id) {
   return salonRepo.deleteCoupon(id);
 }
@@ -306,6 +326,8 @@ module.exports = {
   getAllCoupons,
   createCoupon,
   deleteCoupon,
+  setCouponActive,
+  setPackageActive,
   applyCoupon,
   getTipPoolSummary,
   seedSalonDefaultsIfEmpty,

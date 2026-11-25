@@ -66,6 +66,7 @@ export default function SalonCouponsTab() {
                     <td>{num(c.usage_count)} مرة</td>
                     <td>
                       <div className="hr-row-actions">
+                        <button type="button" className="hr-btn is-sm" onClick={() => run(() => salonApi.setSalonCouponActive(c.id, !c.is_active), c.is_active ? 'اتوقف الكوبون.' : 'اتفعّل الكوبون.')} disabled={busy}>{c.is_active ? 'إيقاف' : 'تفعيل'}</button>
                         <button type="button" className="hr-btn is-sm is-icon" aria-label={`حذف ${c.code}`} onClick={() => remove(c)} disabled={busy}><TrashIcon size={16} /></button>
                       </div>
                     </td>

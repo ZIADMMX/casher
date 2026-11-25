@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CalendarIcon, GiftIcon, PercentIcon, TagIcon, UsersIcon } from '../components/icons/PosIcons.jsx';
+import { CalendarIcon, CashIcon, GiftIcon, PercentIcon, TagIcon, UsersIcon } from '../components/icons/PosIcons.jsx';
+import SalonChairsTab from '../components/salon/SalonChairsTab.jsx';
 import SalonAppointmentsTab from '../components/salon/SalonAppointmentsTab.jsx';
 import SalonCouponsTab from '../components/salon/SalonCouponsTab.jsx';
 import SalonPackagesTab from '../components/salon/SalonPackagesTab.jsx';
@@ -9,6 +10,7 @@ import '../styles/hr.css';
 import '../styles/salon.css';
 
 const TABS = [
+  { key: 'chairs', label: 'الكراسي والتحصيل', Icon: CashIcon, Tab: SalonChairsTab },
   { key: 'appointments', label: 'المواعيد', Icon: CalendarIcon, Tab: SalonAppointmentsTab },
   { key: 'services', label: 'الخدمات والأسعار', Icon: TagIcon, Tab: SalonServicesTab },
   { key: 'team', label: 'الحلاقين والعمولات', Icon: UsersIcon, Tab: SalonTeamTab },
@@ -17,7 +19,7 @@ const TABS = [
 ];
 
 export default function SalonPage() {
-  const [active, setActive] = useState('appointments');
+  const [active, setActive] = useState('chairs');
   const { Tab } = TABS.find((t) => t.key === active);
 
   return (

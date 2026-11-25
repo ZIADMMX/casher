@@ -158,9 +158,9 @@ function getPermissionForChannel(channel, args = []) {
     if (isReadAction(action)) return 'pos.view';
     // The service list, packages and chairs are the salon's price list: same rule as products.
     if (/^delete(Service|Chair)$/.test(action)) return 'products.delete';
-    if (/^(create|update)(Service|Package|Chair)$/.test(action)) return 'products.edit';
+    if (/^(create|update)(Service|Package|Chair)$/.test(action) || action === 'setPackageActive') return 'products.edit';
     // Making or removing a coupon is a discount decision; applying one stays a sale.
-    if (/^(create|delete)Coupon$/.test(action)) return 'promotions.manage';
+    if (/^(create|delete)Coupon$/.test(action) || action === 'setCouponActive') return 'promotions.manage';
     return 'pos.sell';
   }
   if (resource === 'cases') {

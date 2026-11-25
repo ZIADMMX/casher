@@ -56,6 +56,16 @@ function registerSalonHandlers() {
     return salonService.subscribeCustomerToPackage(data || {});
   });
 
+  safeHandle('salon:setPackageActive', (event, payload) => {
+    const { id, active } = payload || {};
+    return salonService.setPackageActive(id, Boolean(active));
+  });
+
+  safeHandle('salon:setCouponActive', (event, payload) => {
+    const { id, active } = payload || {};
+    return salonService.setCouponActive(id, Boolean(active));
+  });
+
   safeHandle('salon:getCustomerSubscriptions', (event, customerId) => {
     return salonService.getCustomerActiveSubscriptions(customerId);
   });

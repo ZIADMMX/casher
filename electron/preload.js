@@ -365,6 +365,8 @@ exportEmployees: () => ipcRenderer.invoke('export:employees'),
   createSalonPackage: (data) => ipcRenderer.invoke('salon:createPackage', data),
   subscribeCustomerToSalonPackage: (data) => ipcRenderer.invoke('salon:subscribePackage', data),
   getCustomerActiveSalonSubscriptions: (customerId) => ipcRenderer.invoke('salon:getCustomerSubscriptions', customerId),
+  setSalonPackageActive: (id, active) => ipcRenderer.invoke('salon:setPackageActive', { id, active }),
+  setSalonCouponActive: (id, active) => ipcRenderer.invoke('salon:setCouponActive', { id, active }),
 
   getSalonAppointments: (filters) => ipcRenderer.invoke('salon:getAppointments', filters),
   createSalonAppointment: (data) => ipcRenderer.invoke('salon:createAppointment', data),

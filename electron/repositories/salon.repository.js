@@ -1,4 +1,11 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
+
+// Local calendar day (Egypt is UTC+2): toISOString() gives yesterday's date after midnight.
+function localToday(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 /**
  * Salon & Barber Repository
@@ -169,46 +176,62 @@ function createPackage({ name, price, total_visits, validity_days = 90, included
   return getPackageById(res.lastInsertRowid);
 }
 
-// اشتراكات كروت الزيارات للعملاء
-function subscribeCustomerToPackage({ package_id, customer_id, customer_name, customer_phone, sale_id = null, notes = '' }) {
+// بيع كارت زيارات: الفاتورة والاشتراك في عملية واحدة، والفلوس تدخل الوردية.
+function subscribeCustomerToPackage({ package_id, customer_id, paymentMethod = 'cash', userId = null, notes = '' }) {
   const pkg = getPackageById(package_id);
-  if (!pkg) throw new Error('الباقة غير موجودة');
+  if (!pkg || !pkg.is_active) throw new Error('الباقة غير موجودة أو موقوفة');
+  const customer = db.prepare('SELECT id, name, phone FROM customers WHERE id = ?').get(customer_id);
+  if (!customer) throw new Error('العميل غير موجود');
+  if (!['cash', 'card'].includes(paymentMethod)) throw new Error('طريقة الدفع غير صحيحة');
 
   const today = new Date();
-  const startDate = today.toISOString().split('T')[0];
+  const startDate = localToday(today);
   const endDateObj = new Date(today);
   endDateObj.setDate(today.getDate() + (pkg.validity_days || 90));
-  const endDate = endDateObj.toISOString().split('T')[0];
+  const endDate = localToday(endDateObj);
 
-  const stmt = db.prepare(`
-    INSERT INTO salon_package_subscriptions (
-      package_id, customer_id, customer_name, customer_phone,
-      total_visits, remaining_visits, start_date, end_date, status, sale_id, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
-  `);
-  const res = stmt.run(
-    package_id,
-    customer_id,
-    customer_name,
-    customer_phone,
-    pkg.total_visits,
-    pkg.total_visits,
-    startDate,
-    endDate,
-    sale_id,
-    notes
-  );
-  return db.prepare(`SELECT * FROM salon_package_subscriptions WHERE id = ?`).get(res.lastInsertRowid);
+  return transactionOf(db).wrap(() => {
+    const shift = db.prepare("SELECT id FROM shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1").get();
+    const sale = db.prepare(`
+      INSERT INTO sales (invoice_number, customer_id, customer_name, customer_phone, total_amount, discount, payment_method, shift_id, user_id, notes)
+      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    `).run(
+      'INV-PKG-' + Date.now().toString().slice(-6),
+      customer.id,
+      customer.name,
+      customer.phone || null,
+      pkg.price,
+      paymentMethod,
+      shift ? shift.id : null,
+      userId,
+      `بيع كارت زيارات: ${pkg.name}`
+    );
+    const res = db.prepare(`
+      INSERT INTO salon_package_subscriptions (
+        package_id, customer_id, customer_name, customer_phone,
+        total_visits, remaining_visits, start_date, end_date, status, sale_id, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+    `).run(pkg.id, customer.id, customer.name, customer.phone || null, pkg.total_visits, pkg.total_visits, startDate, endDate, sale.lastInsertRowid, notes);
+    return db.prepare('SELECT * FROM salon_package_subscriptions WHERE id = ?').get(res.lastInsertRowid);
+  })();
 }
 
-function getCustomerActiveSubscriptions(customerId) {
+function setPackageActive(id, active) {
+  db.prepare('UPDATE salon_packages SET is_active = ? WHERE id = ?').run(active ? 1 : 0, id);
+  return getPackageById(id);
+}
+
+// الكروت الشغالة بس: فيها رصيد وفي صلاحيتها. بالموبايل لو الكاشير ما اختارش عميل مسجل.
+function getCustomerActiveSubscriptions(customer) {
+  const byPhone = customer && typeof customer === 'object';
   return db.prepare(`
     SELECT s.*, p.name as package_name, p.included_services_json
     FROM salon_package_subscriptions s
     JOIN salon_packages p ON s.package_id = p.id
-    WHERE s.customer_id = ? AND s.status = 'active' AND s.remaining_visits > 0
+    WHERE ${byPhone ? 's.customer_phone = ?' : 's.customer_id = ?'}
+      AND s.status = 'active' AND s.remaining_visits > 0 AND s.end_date >= ?
     ORDER BY s.end_date ASC
-  `).all(customerId);
+  `).all(byPhone ? customer.phone : customer, localToday());
 }
 
 function deductSubscriptionVisit(subscriptionId) {
@@ -308,6 +331,7 @@ function createAppointment({
   // احتساب end_time تلقائياً بناء على مدة الخدمة
   const [h, m] = start_time.split(':').map(Number);
   const totalMinutes = h * 60 + m + (service.duration_minutes || 30);
+  if (totalMinutes > 24 * 60) throw new Error('الميعاد لازم يخلص قبل نهاية اليوم');
   const endH = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
   const endM = String(totalMinutes % 60).padStart(2, '0');
   const endTime = `${endH}:${endM}`;
@@ -341,24 +365,30 @@ function createAppointment({
   return getAppointmentById(res.lastInsertRowid);
 }
 
+const APPOINTMENT_MOVES = {
+  booked: ['confirmed', 'in_service', 'cancelled', 'no_show'],
+  confirmed: ['in_service', 'cancelled', 'no_show'],
+  in_service: ['completed'],
+  completed: [],
+  cancelled: [],
+  no_show: [],
+};
+
 function updateAppointmentStatus(id, status, saleId = null) {
+  const current = db.prepare('SELECT status FROM salon_appointments WHERE id = ?').get(id);
+  if (!current) throw new Error('الحجز غير موجود');
+  if (!(status in APPOINTMENT_MOVES)) throw new Error('حالة الحجز غير صحيحة');
+  if (current.status !== status && !APPOINTMENT_MOVES[current.status].includes(status)) {
+    throw new Error('مينفعش تغيّر الحجز من الحالة دي للحالة المطلوبة');
+  }
+
   db.prepare(`
     UPDATE salon_appointments
     SET status = ?, sale_id = COALESCE(?, sale_id), updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
   `).run(status, saleId, id);
 
-  // إذا بدأ في الخدمة، يمكن تحديث حالة الكرسي لمشغول
-  const appt = getAppointmentById(id);
-  if (appt?.chair_id) {
-    if (status === 'in_service') {
-      setChairStatus(appt.chair_id, 'occupied');
-    } else if (status === 'completed' || status === 'cancelled') {
-      setChairStatus(appt.chair_id, 'available');
-    }
-  }
-
-  return appt;
+  return getAppointmentById(id);
 }
 
 // ==========================================
@@ -459,45 +489,54 @@ function getStylistCommissionsSummary(stylistId = null, startDate = null, endDat
 // 6. ربط الكرسي بالحلاق والعميل حياً (Live Chair Operations)
 // ==========================================
 
+// الخدمة والسعر بيتقروا من القائمة هنا، مش من الشاشة: سعر جاي من الواجهة ممكن يتلعب فيه.
 function seatCustomerOnChair({
   chairId,
   customerName,
   customerPhone = '',
   stylistId = null,
-  stylistName = '',
-  serviceId = null,
-  serviceName = '',
-  servicePrice = 0,
+  serviceId,
   appointmentId = null,
 }) {
-  db.prepare(`
-    UPDATE salon_chairs
-    SET status = 'occupied',
-        current_customer_name = ?,
-        current_customer_phone = ?,
-        current_stylist_id = ?,
-        current_stylist_name = ?,
-        current_service_id = ?,
-        current_service_name = ?,
-        current_service_price = ?,
-        service_started_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `).run(
-    customerName || 'عميل نقدي',
-    customerPhone || '',
-    stylistId || null,
-    stylistName || '',
-    serviceId || null,
-    serviceName || '',
-    Number(servicePrice) || 0,
-    chairId
-  );
+  const chair = getChairById(chairId);
+  if (!chair || !chair.is_active) throw new Error('الكرسي غير موجود');
+  if (chair.status !== 'available') throw new Error('الكرسي مش فاضي دلوقتي');
+  const service = getServiceById(serviceId);
+  if (!service) throw new Error('اختار الخدمة');
+  const stylist = stylistId ? db.prepare('SELECT id, full_name, username FROM users WHERE id = ? AND is_active = 1').get(stylistId) : null;
+  if (stylistId && !stylist) throw new Error('الحلاق غير موجود');
 
-  if (appointmentId) {
-    db.prepare(`UPDATE salon_appointments SET status = 'in_service' WHERE id = ?`).run(appointmentId);
-  }
+  return transactionOf(db).wrap(() => {
+    db.prepare(`
+      UPDATE salon_chairs
+      SET status = 'occupied',
+          current_customer_name = ?,
+          current_customer_phone = ?,
+          current_stylist_id = ?,
+          current_stylist_name = ?,
+          current_service_id = ?,
+          current_service_name = ?,
+          current_service_price = ?,
+          service_started_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      String(customerName || '').trim() || 'عميل نقدي',
+      customerPhone || '',
+      stylist ? stylist.id : null,
+      stylist ? (stylist.full_name || stylist.username) : '',
+      service.id,
+      service.name,
+      service.price,
+      chairId
+    );
 
-  return getChairById(chairId);
+    if (appointmentId) {
+      // الحجز بيتربط بالكرسي علشان لما الخدمة تخلص يتقفل لوحده.
+      db.prepare('UPDATE salon_appointments SET chair_id = ? WHERE id = ?').run(chairId, appointmentId);
+      updateAppointmentStatus(appointmentId, 'in_service');
+    }
+    return getChairById(chairId);
+  })();
 }
 
 function vacateChair(chairId) {
@@ -526,69 +565,96 @@ function completeChairService({
   notes = '',
   userId = null,
   couponCode = null,
+  packageSubscriptionId = null,
 }) {
   const chair = getChairById(chairId);
   if (!chair) throw new Error('الكرسي غير موجود');
+  if (chair.status !== 'occupied' || !chair.current_service_id) throw new Error('مفيش عميل على الكرسي ده');
+  if (!['cash', 'card'].includes(paymentMethod)) throw new Error('طريقة الدفع غير صحيحة');
+  if (!['stylist', 'pool'].includes(tipRecipient)) throw new Error('جهة البقشيش غير صحيحة');
 
   const basePrice = Number(chair.current_service_price) || 0;
-  const discount = Math.min(basePrice, Math.max(0, Number(discountAmount) || 0));
   const tip = Math.max(0, Number(tipAmount) || 0);
-  const finalPrice = Math.max(0, basePrice - discount);
-  const totalReceived = finalPrice + tip;
 
   const currentShift = db.prepare("SELECT id FROM shifts WHERE status = 'open' ORDER BY id DESC LIMIT 1").get();
   const shiftId = currentShift ? currentShift.id : null;
 
-  const runTx = db.transaction(() => {
-    // 1. تسجيل فاتورة البيع في sales
-    const invoiceNum = 'INV-SALON-' + Date.now().toString().slice(-6);
-    const saleRes = db.prepare(`
-      INSERT INTO sales (
-        invoice_number, customer_name, customer_phone, total_amount, discount,
-        payment_method, shift_id, user_id, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      invoiceNum,
-      chair.current_customer_name || 'عميل نقدي',
-      chair.current_customer_phone || null,
-      totalReceived,
-      discount,
-      paymentMethod || 'cash',
-      shiftId,
-      userId || chair.current_stylist_id || null,
-      notes || `خدمة صالون: ${chair.current_service_name || ''} على ${chair.name}`
-    );
-    const saleId = saleRes.lastInsertRowid;
+  return transactionOf(db).wrap(() => {
+    // الخصم: الكوبون بيتحسب هنا من قاعدة البيانات، والخصم اليدوي بحد أقصى سعر الخدمة.
+    let discount = Math.max(0, Number(discountAmount) || 0);
+    let code = null;
+    if (couponCode && String(couponCode).trim()) {
+      const applied = applyCoupon(couponCode, basePrice);
+      code = applied.code;
+      discount += applied.discountAmount;
+    }
+    discount = Math.min(basePrice, discount);
 
-    // 2. تسجيل عمولة وبند الخدمة في salon_service_sales
-    let earnedCommission = 0;
-    let commType = 'percentage';
-    let commVal = 20;
-
-    if (chair.current_service_id) {
-      const srv = getServiceById(chair.current_service_id);
-      if (srv) {
-        commType = srv.commission_type || 'percentage';
-        commVal = Number(srv.commission_value) || 0;
+    // كارت الزيارات: الخدمة مدفوعة مقدمًا، فالعميل مش بيدفع ثمنها تاني.
+    let subscriptionId = null;
+    if (packageSubscriptionId) {
+      const sub = db.prepare(`
+        SELECT s.*, p.included_services_json FROM salon_package_subscriptions s
+        JOIN salon_packages p ON p.id = s.package_id WHERE s.id = ?
+      `).get(packageSubscriptionId);
+      if (!sub || sub.status !== 'active' || sub.remaining_visits <= 0) throw new Error('الكارت مفيهوش رصيد زيارات');
+      if (sub.end_date < localToday()) throw new Error('الكارت منتهي الصلاحية');
+      if (chair.current_customer_phone && sub.customer_phone && sub.customer_phone !== chair.current_customer_phone) {
+        throw new Error('الكارت ده مش بتاع العميل اللي على الكرسي');
       }
+      const included = JSON.parse(sub.included_services_json || '[]');
+      if (included.length && !included.includes(chair.current_service_id)) throw new Error('الخدمة دي مش مشمولة في الكارت');
+      subscriptionId = sub.id;
+      discount = basePrice;
     }
 
-    if (commType === 'percentage') {
-      earnedCommission = Math.round(finalPrice * (commVal / 100) * 100) / 100;
-    } else {
-      earnedCommission = commVal;
+    const finalPrice = Math.max(0, basePrice - discount);
+    const totalReceived = finalPrice + tip;
+
+    // عمولة الحلاق على سعر الخدمة بعد الخصم، وعلى السعر كامل لو من كارت (الكارت اتدفع قبل كده).
+    const srv = getServiceById(chair.current_service_id);
+    const commType = srv?.commission_type || 'percentage';
+    const commVal = Number(srv?.commission_value) || 0;
+    const commissionBase = subscriptionId ? basePrice : finalPrice;
+    const earnedCommission = commType === 'percentage'
+      ? Math.round(commissionBase * (commVal / 100) * 100) / 100
+      : commVal;
+
+    let saleId = null;
+    let invoiceNum = null;
+    if (totalReceived > 0) {
+      invoiceNum = 'INV-SALON-' + Date.now().toString().slice(-6);
+      saleId = db.prepare(`
+        INSERT INTO sales (
+          invoice_number, customer_name, customer_phone, total_amount, discount,
+          payment_method, shift_id, user_id, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        invoiceNum,
+        chair.current_customer_name || 'عميل نقدي',
+        chair.current_customer_phone || null,
+        totalReceived,
+        subscriptionId ? 0 : discount,
+        paymentMethod,
+        shiftId,
+        userId || chair.current_stylist_id || null,
+        notes || `خدمة صالون: ${chair.current_service_name || ''} على ${chair.name}`
+      ).lastInsertRowid;
     }
 
+    const stylistId = chair.current_stylist_id || userId;
+    if (!stylistId) throw new Error('اختار الحلاق قبل ما تخلّص الخدمة');
     db.prepare(`
       INSERT INTO salon_service_sales (
         sale_id, service_id, stylist_id, chair_id, service_price,
         commission_type, commission_value, earned_commission,
-        tip_amount, tip_recipient, discount_amount, customer_name, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        tip_amount, tip_recipient, discount_amount, customer_name,
+        package_subscription_id, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       saleId,
-      chair.current_service_id || null,
-      chair.current_stylist_id || userId || 1,
+      chair.current_service_id,
+      stylistId,
       chairId,
       basePrice,
       commType,
@@ -596,18 +662,18 @@ function completeChairService({
       earnedCommission,
       tip,
       tipRecipient,
-      discount,
+      subscriptionId ? 0 : discount,
       chair.current_customer_name || 'عميل نقدي',
+      subscriptionId,
       notes || null
     );
 
-    if (couponCode) {
-      try {
-        db.prepare('UPDATE salon_coupons SET usage_count = usage_count + 1 WHERE code = ?').run(couponCode);
-      } catch {}
-    }
+    if (subscriptionId) deductSubscriptionVisit(subscriptionId);
+    if (code) db.prepare('UPDATE salon_coupons SET usage_count = usage_count + 1 WHERE code = ?').run(code);
 
-    // تفريغ الكرسي
+    const booking = db.prepare("SELECT id FROM salon_appointments WHERE chair_id = ? AND status = 'in_service' ORDER BY id DESC LIMIT 1").get(chairId);
+    if (booking) updateAppointmentStatus(booking.id, 'completed', saleId);
+
     vacateChair(chairId);
 
     return {
@@ -618,10 +684,9 @@ function completeChairService({
       tip,
       earnedCommission,
       totalReceived,
+      usedPackage: Boolean(subscriptionId),
     };
-  });
-
-  return runTx();
+  })();
 }
 
 // ==========================================
@@ -629,7 +694,7 @@ function completeChairService({
 // ==========================================
 
 function getBarbersWithStats(filters = {}) {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = localToday();
   const startDate = filters.startDate || null;
   const endDate = filters.endDate || null;
 
@@ -731,6 +796,11 @@ function createCoupon(data) {
   return db.prepare('SELECT * FROM salon_coupons WHERE id = ?').get(res.lastInsertRowid);
 }
 
+function setCouponActive(id, active) {
+  db.prepare('UPDATE salon_coupons SET is_active = ? WHERE id = ?').run(active ? 1 : 0, id);
+  return db.prepare('SELECT * FROM salon_coupons WHERE id = ?').get(id);
+}
+
 function deleteCoupon(id) {
   return db.prepare('DELETE FROM salon_coupons WHERE id = ?').run(id);
 }
@@ -739,7 +809,7 @@ function applyCoupon(code, amount) {
   const coupon = db.prepare('SELECT * FROM salon_coupons WHERE code = ? AND is_active = 1').get(code.trim().toUpperCase());
   if (!coupon) throw new Error('الكوبون غير صحيح أو غير مفعل');
 
-  const nowStr = new Date().toISOString().split('T')[0];
+  const nowStr = localToday();
   if (coupon.start_date && nowStr < coupon.start_date) throw new Error('هذا العرض لم يبدأ بعد');
   if (coupon.end_date && nowStr > coupon.end_date) throw new Error('هذا العرض منتهي الصلاحية');
 
@@ -786,36 +856,20 @@ function getTipPoolSummary(startDate = null, endDate = null) {
   return db.prepare(query).get(...params);
 }
 
-// Active appointment on this chair that overlaps the given start time on the same day.
-function findChairConflict(chairId, date, startTime) {
+// Active appointment that overlaps [startTime, endTime) on the same day. Optional column = chair_id | stylist_id.
+function findConflict(column, id, date, startTime, endTime) {
   return db.prepare(`
-    SELECT id, customer_name, start_time, end_time 
-    FROM salon_appointments 
-    WHERE chair_id = ? 
-      AND appointment_date = ? 
+    SELECT id, customer_name, start_time, end_time
+    FROM salon_appointments
+    WHERE ${column} = ?
+      AND appointment_date = ?
       AND status IN ('booked', 'confirmed', 'in_service')
-      AND (
-        (start_time <= ? AND end_time > ?) OR
-        (start_time < ? AND end_time >= ?) OR
-        (start_time >= ? AND start_time < ?)
-      )
-  `).get(chairId, date, startTime, startTime, startTime, startTime, startTime, startTime);
+      AND start_time < ? AND end_time > ?
+  `).get(id, date, endTime, startTime);
 }
 
-// Active appointment for this stylist that overlaps the given start time on the same day.
-function findStylistConflict(stylistId, date, startTime) {
-  return db.prepare(`
-    SELECT id, customer_name, start_time, end_time 
-    FROM salon_appointments 
-    WHERE stylist_id = ? 
-      AND appointment_date = ? 
-      AND status IN ('booked', 'confirmed', 'in_service')
-      AND (
-        (start_time <= ? AND end_time > ?) OR
-        (start_time < ? AND end_time >= ?)
-      )
-  `).get(stylistId, date, startTime, startTime, startTime, startTime);
-}
+const findChairConflict = (chairId, date, startTime, endTime) => findConflict('chair_id', chairId, date, startTime, endTime);
+const findStylistConflict = (stylistId, date, startTime, endTime) => findConflict('stylist_id', stylistId, date, startTime, endTime);
 
 function countChairs() {
   return db.prepare('SELECT COUNT(*) as count FROM salon_chairs').get();
@@ -831,6 +885,8 @@ function countPackages() {
 
 module.exports = {
   findChairConflict,
+  setPackageActive,
+  setCouponActive,
   findStylistConflict,
   countChairs,
   countServices,

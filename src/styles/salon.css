@@ -13,3 +13,9 @@
 @media (max-width: 640px) {
   .salon-form-grid { grid-template-columns: 1fr; }
 }
+
+.salon-chairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; padding: 4px 0; }
+.salon-chair { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--hr-border); border-radius: 12px; }
+.salon-chair > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.salon-chair.is-occupied { border-color: var(--hr-warning-border); background: var(--hr-warning-soft); }
+.salon-total { grid-column: 1 / -1; margin: 4px 0 0; font-size: 15px; }
