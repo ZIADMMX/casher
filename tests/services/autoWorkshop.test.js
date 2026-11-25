@@ -137,6 +137,18 @@ describe('أمر الشغل', () => {
       expect(po.items[0].quantity).toBe(5);
     });
 
+    test('مينفعش تلغي أمر الشغل ولا تمسح قطعة أو تغيّر كميتها وهي على أمر شراء مفتوح', () => {
+      const order = shortOrder();
+      const { parts_order: po } = svc.orderMissingParts(order.id, { supplier_id: supplierId });
+      const line = svc.getOrder(order.id).lines.find((l) => l.kind === 'part');
+      expect(() => svc.setStatus(order.id, 'cancelled')).toThrow('أمر شراء');
+      expect(() => svc.removeLine(line.id)).toThrow('أمر شراء مفتوح');
+      expect(() => svc.setLineQuantity(line.id, 9)).toThrow('أمر شراء مفتوح');
+      svc.cancelPartsOrder(po.id);
+      expect(svc.setLineQuantity(line.id, 2).lines.find((l) => l.kind === 'part').quantity).toBe(2);
+      expect(svc.setStatus(order.id, 'cancelled').status).toBe('cancelled');
+    });
+
     test('إلغاء أمر الشراء بيفك الربط', () => {
       const order = shortOrder();
       const { parts_order: po } = svc.orderMissingParts(order.id, { supplier_id: supplierId });

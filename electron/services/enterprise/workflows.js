@@ -204,7 +204,7 @@ function warrantyUntilFor(ticket, from = new Date()) {
   if (days <= 0) return null;
   const until = new Date(from.getTime());
   until.setDate(until.getDate() + days);
-  return until.toISOString().slice(0, 10);
+  return require('../../utils/localDate').localIso(until);
 }
 
 function createWorkflowTicket(ticketData) {

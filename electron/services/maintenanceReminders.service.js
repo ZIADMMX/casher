@@ -3,6 +3,7 @@
 const repo = require('../repositories/autoWorkshop.repository');
 const SettingsRepository = require('../repositories/settings.repository');
 const { logError } = require('./logger.service');
+const { localIso, addMonthsIso } = require('../utils/localDate');
 
 const RULES_KEY = 'workshop_service_rules';
 const TEMPLATE_KEY = 'workshop_service_template';
@@ -21,13 +22,9 @@ const DEFAULT_RULES = [
 
 const DEFAULT_TEMPLATE = 'أهلًا {customer}، تذكير ودّي من ورشتنا: موعد {service} لسيارتك {plate} يحين في {date}. للحجز رُدّ على هذه الرسالة أو اتصل بنا. بانتظارك!';
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => localIso();
 const monthStartIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-const addMonths = (iso, months) => {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString().slice(0, 10);
-};
+const addMonths = addMonthsIso;
 const daysBetween = (fromIso, toIso) => Math.round(
   (Date.parse(`${toIso}T00:00:00`) - Date.parse(`${fromIso}T00:00:00`)) / 86400000
 );
@@ -265,7 +262,8 @@ function bookReminder(key, date) {
   return { key, reminder_id: row.id, booked_for: date };
 }
 
-function previewMessage({ template, customer = 'العميل', plate = 'ق ن ر ٣٤٨١', service = 'تغيير زيت وفلتر', date = '16 نوفمبر 2026' } = {}) {
+// The preview shows the field names themselves when the screen sends no sample, so no invented customer appears.
+function previewMessage({ template, customer = 'اسم العميل', plate = 'رقم اللوحة', service = 'نوع الصيانة', date = new Date().toLocaleDateString('ar-EG') } = {}) {
   return fill(typeof template === 'string' && template ? template : getTemplate(), { customer, plate, service, date });
 }
 

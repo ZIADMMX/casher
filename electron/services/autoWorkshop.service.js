@@ -1,10 +1,12 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const repo = require('../repositories/autoWorkshop.repository');
 const purchases = require('./purchases.service');
 const auth = require('./auth.service');
 const SettingsRepository = require('../repositories/settings.repository');
 const { warrantyUntilFor } = require('./enterprise/workflows');
 const INTAKE = require('../../shared/vehicleIntake.json');
+const { localIso, addDaysIso } = require('../utils/localDate');
 
 // Workshop notifications: bell + in-app toast + a Windows toast. They never break the action that raised them.
 function alertWorkshop(payload) {
@@ -25,7 +27,7 @@ const NEXT = {
 const LABEL = { received: 'تم الاستلام', diagnosing: 'قيد الفحص', awaiting_approval: 'بانتظار الموافقة', in_progress: 'قيد التنفيذ', ready: 'جاهزة', delivered: 'تم التسليم', cancelled: 'ملغاة' };
 const FROZEN = ['delivered', 'cancelled']; // lines and fields can no longer change
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => localIso();
 
 const text = (v, max = 500) => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -74,7 +76,7 @@ function vehicleFields(data, current = {}) {
 function createVehicle(data = {}) {
   const f = vehicleFields(data);
   const odometer = data.odometer == null ? 0 : nonNegInt(data.odometer, 'عداد الكيلومترات');
-  const id = db.transaction(() => {
+  const id = transactionOf(db).wrap(() => {
     const vid = repo.insertVehicle({ ...f, odometer });
     if (odometer > 0) repo.insertReading(vid, odometer, todayIso(), 'manual');
     return vid;
@@ -105,7 +107,7 @@ function openOrder(data = {}) {
     throw new Error(`قراءة العداد (${odometer}) أقل من آخر قراءة مسجلة (${vehicle.odometer})`);
   }
   const days = data.warranty_days == null ? 0 : nonNegInt(data.warranty_days, 'مدة الضمان');
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const id = repo.insertOrder({
       vehicle_id: vehicle.id, customer_id: vehicle.customer_id, odometer_in: odometer,
       complaint: text(data.complaint), mechanic: text(data.mechanic, 80), warranty_days: days,
@@ -169,10 +171,16 @@ function addLine(orderId, data = {}) {
   return { id, order: getOrder(order.id) };
 }
 
+function requireNotOnOpenPartsOrder(line) {
+  const po = line.parts_order_id ? repo.getPartsOrder(line.parts_order_id) : null;
+  if (po && po.status === 'sent') throw new Error(`القطعة دي على أمر شراء مفتوح (${po.po_number}). ألغيه الأول`);
+}
+
 function removeLine(lineId) {
   const line = repo.getLine(posInt(lineId, 'البند'));
   if (!line) throw new Error('البند غير موجود');
   requireEditable(line.work_order_id);
+  requireNotOnOpenPartsOrder(line);
   repo.deleteLine(line.id);
   return getOrder(line.work_order_id);
 }
@@ -181,6 +189,7 @@ function setLineQuantity(lineId, quantity) {
   const line = repo.getLine(posInt(lineId, 'البند'));
   if (!line) throw new Error('البند غير موجود');
   requireEditable(line.work_order_id);
+  requireNotOnOpenPartsOrder(line);
   const q = Number(quantity);
   if (!Number.isFinite(q) || q <= 0) throw new Error('الكمية غير صالحة');
   repo.setLineQuantity(line.id, q);
@@ -194,6 +203,10 @@ function setStatus(id, status) {
   if (status === 'ready') {
     const waiting = getOrder(order.id).pending_parts_order;
     if (waiting) throw new Error(`بانتظار توريد القطع (${waiting.po_number}). سجّل استلامها الأول`);
+  }
+  if (status === 'cancelled') {
+    const waiting = getOrder(order.id).pending_parts_order;
+    if (waiting) throw new Error(`فيه أمر شراء قطع مفتوح (${waiting.po_number}). ألغيه أو سجّل استلامه الأول`);
   }
   if (status === 'delivered' && !order.sale_id) throw new Error('لازم أمر الشغل يتحصّل الأول قبل التسليم');
   repo.setStatus(order.id, status, FROZEN.includes(status));
@@ -231,7 +244,7 @@ function orderMissingParts(orderId, data = {}) {
     if (!short.some((l) => l.variant_id === variantId)) throw new Error('صنف مش ضمن القطع الناقصة');
     if (!Number.isFinite(q) || q <= 0) throw new Error('الكمية غير صالحة');
   }
-  const id = db.transaction(() => repo.insertPartsOrder({
+  const id = transactionOf(db).wrap(() => repo.insertPartsOrder({
     supplier_id: supplierId, work_order_id: order.id, expected_date: expected, lineIds: short.map((l) => l.id),
     items: short.map((l) => ({ variant_id: l.variant_id, quantity: wanted.get(l.variant_id) ?? l.quantity - Number(l.stock_quantity), unit_cost: l.unit_cost })),
   }))();
@@ -250,7 +263,7 @@ function getPartsOrder(id) {
 function receivePartsOrder(id) {
   const po = getPartsOrder(id);
   if (po.status !== 'sent') throw new Error('أمر الشراء ده مش مفتوح');
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     const invoice = purchases.createPurchase({
       supplierId: po.supplier_id, invoiceNumber: po.po_number, paidAmount: 0, notes: `استلام أمر الشراء ${po.po_number}`,
       items: po.items.map((i) => ({ variant_id: i.variant_id, product_name: i.product_name, size: i.size, color: i.color, quantity: i.quantity, purchase_price: i.unit_cost })),
@@ -263,7 +276,7 @@ function receivePartsOrder(id) {
 function cancelPartsOrder(id) {
   const po = getPartsOrder(id);
   if (po.status !== 'sent') throw new Error('أمر الشراء ده مش مفتوح');
-  db.transaction(() => { repo.setPartsOrderStatus(po.id, 'cancelled'); repo.unlinkPartsOrder(po.id); })();
+  transactionOf(db).wrap(() => { repo.setPartsOrderStatus(po.id, 'cancelled'); repo.unlinkPartsOrder(po.id); })();
   return { parts_order: getPartsOrder(po.id), order: getOrder(po.work_order_id) };
 }
 
@@ -308,7 +321,7 @@ function setPartCost(variantId, cost) {
   const id = posInt(variantId, 'القطعة');
   if (!repo.getVariantForLine(id)) throw new Error('القطعة غير موجودة في المخزون');
   const c = money(cost, 'سعر التكلفة');
-  db.transaction(() => { repo.setVariantCost(id, c); repo.setOpenLinesCost(id, c); })();
+  transactionOf(db).wrap(() => { repo.setVariantCost(id, c); repo.setOpenLinesCost(id, c); })();
   return { variant_id: id, cost: c };
 }
 
@@ -336,7 +349,7 @@ function settleOrder(orderId, saleId) {
   repo.setStatus(orderId, 'delivered', true);
 }
 
-// Called by the till inside the sale transaction (same contract as markTicketBilled).
+// Called by the till inside the sale transaction (returns the number of rows it changed, so the sale stops if the order was already billed).
 function markBilled(orderId, saleId, from = new Date()) {
   const order = repo.getOrder(orderId);
   if (!order) throw new Error('أمر الشغل غير موجود');
@@ -365,7 +378,7 @@ function completeReminder(id) {
   return true;
 }
 
-const getDueReminders = (today = new Date().toISOString().slice(0, 10)) => repo.getDueReminders(today);
+const getDueReminders = (today = todayIso()) => repo.getDueReminders(today);
 
 // "Next service" state for the list: overdue / soon / ok / none, with the label the screen shows.
 const SOON_DAYS = 14;
@@ -383,7 +396,7 @@ function dueState(vehicle, reminder, today) {
 }
 
 function getVehiclesOverview(filters = {}) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   const q = String(filters.q || '').trim().replace(/[%_]/g, '');
   const rows = repo.listVehicles(q).map((v) => {
     const r = v.next_reminder_id ? repo.getReminder(v.next_reminder_id) : null;
@@ -425,7 +438,7 @@ function addOdometerReading(vehicleId, data = {}) {
   if (km < vehicle.odometer) throw new Error(`القراءة (${km}) أقل من آخر قراءة مسجلة (${vehicle.odometer})`);
   const readAt = text(data.read_at, 10) || todayIso();
   if (!DATE_RE.test(readAt)) throw new Error('تاريخ القراءة غير صالح');
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     repo.insertReading(vehicle.id, km, readAt, 'manual');
     repo.raiseOdometer(vehicle.id, km);
   })();
@@ -555,7 +568,7 @@ function checkInVehicle(data = {}, receivedBy = null) {
   const damages = cleanDamages(data.damages);
   const checklist = cleanChecklist(data.checklist);
   const photos = cleanPhotos(data.photos);
-  const result = db.transaction(() => {
+  const result = transactionOf(db).wrap(() => {
     const order = openOrder({ vehicle_id: data.vehicle_id, odometer_in: data.odometer_in, complaint, warranty_days: data.warranty_days });
     repo.insertIntake({
       work_order_id: order.id, fuel_level: fuel, damages: JSON.stringify(damages), checklist: JSON.stringify(checklist),
@@ -583,7 +596,7 @@ const LATE_AFTER_MINUTES = 24 * 60; // shortcut: one fixed limit for every open 
 
 function getWorkOrderBoard(filters = {}) {
   const days = [1, 7, 30, 90].includes(Number(filters.days)) ? Number(filters.days) : 30;
-  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  const since = addDaysIso(todayIso(), -days);
   const now = Date.now();
   const items = repo.listBoardOrders(since).map((o) => {
     const opened = Date.parse(`${String(o.opened_at).replace(' ', 'T')}Z`);
