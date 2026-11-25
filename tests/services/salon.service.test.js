@@ -235,5 +235,20 @@ describe('Salon Service and Repository Unit Tests', () => {
       const row = mockDb.prepare('SELECT status, sale_id FROM salon_appointments WHERE id = ?').get(a.id);
       expect(row).toEqual({ status: 'completed', sale_id: done.saleId });
     });
+    test('15. the WhatsApp button opens the customer chat with the saved template filled in', () => {
+      const a = salonService.createAppointment(book({ customer_name: 'هدى', customer_phone: '01012345678', appointment_date: '2030-03-03', start_time: '16:00' }));
+      const link = salonService.generateWhatsAppReminderLink(a.id);
+      expect(link.phone).toBe('201012345678');
+      expect(link.url.startsWith('https://wa.me/201012345678?text=')).toBe(true);
+      expect(link.message).toContain('هدى');
+      expect(link.message).toContain('16:00');
+      expect(link.message).not.toMatch(/[{}]/);
+
+      mockDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_message_templates', ?)").run(JSON.stringify({ appointment: 'يا {name} موعدك {time}' }));
+      expect(salonService.generateWhatsAppReminderLink(a.id).message).toBe('يا هدى موعدك 16:00');
+
+      mockDb.prepare('UPDATE salon_appointments SET customer_phone = ? WHERE id = ?').run('', a.id);
+      expect(() => salonService.generateWhatsAppReminderLink(a.id)).toThrow('رقم هاتف');
+    });
   });
 });

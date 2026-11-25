@@ -1,5 +1,6 @@
 const salonRepo = require('../repositories/salon.repository');
 const { getCurrentSession } = require('./auth.service');
+const dailyMessages = require('./dailyMessages.service');
 
 /**
  * Salon & Beauty Center Service
@@ -142,20 +143,21 @@ function generateWhatsAppReminderLink(appointmentId) {
   if (!appt) throw new Error('الحجز غير موجود');
   if (!appt.customer_phone) throw new Error('رقم هاتف العميل غير مسجل');
 
-  let phone = appt.customer_phone.replace(/\D/g, '');
-  // إضافة مفتاح الدولة مصر افتراضياً لو بدأ بـ 01
-  if (phone.startsWith('01') && phone.length === 11) {
-    phone = '2' + phone;
-  }
+  const digits = appt.customer_phone.replace(/\D/g, '');
+  // أرقام مصر المحلية (01xxxxxxxxx) بتاخد مفتاح الدولة.
+  const phone = digits.startsWith('0') ? `20${digits.slice(1)}` : digits;
+  if (phone.length < 8) throw new Error('رقم هاتف العميل غير صحيح');
 
-  const message = appt.whatsapp_message || `مرحباً أستاذ ${appt.customer_name}، نذكرك بموعدك لخدمة ${appt.service_name} يوم ${appt.appointment_date} الساعة ${appt.start_time}. نسعد بزيارتك! ✂️💈`;
-  const encodedMsg = encodeURIComponent(message);
+  // الرسالة من قالب "تذكير بموعد" المحفوظ (بيتعدّل من رسائل اليوم)؛ الكاشير يراجعها ويبعت بنفسه.
+  const day = new Date(`${appt.appointment_date}T00:00:00`).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  const message = dailyMessages.fill(dailyMessages.getTemplates().appointment, {
+    name: appt.customer_name,
+    service: appt.service_name || '',
+    time: appt.start_time,
+    date: day,
+  });
 
-  return {
-    phone,
-    message,
-    url: `https://api.whatsapp.com/send?phone=${phone}&text=${encodedMsg}`,
-  };
+  return { phone, message, url: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
 }
 
 // 5. تسجيل الخدمات والمبيعات وحساب العمولات

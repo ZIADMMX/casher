@@ -9,7 +9,7 @@ import '../styles/today.css';
 
 // Same kinds as electron/services/dailyMessages.service.js; the words in {} are filled per row.
 const TEMPLATE_FIELDS = [
-  { kind: 'appointment', label: 'تذكير بموعد بكرة', vars: '{name} {service} {time} {date}' },
+  { kind: 'appointment', label: 'تذكير بموعد', vars: '{name} {service} {time} {date}' },
   { kind: 'stale_deal', label: 'صفقة واقفة', vars: '{name} {deal}' },
   { kind: 'lead_followup', label: 'متابعة عميل محتمل', vars: '{name}' },
   { kind: 'subscription_expiring', label: 'اشتراك قرب يخلص', vars: '{name} {package} {date}' },

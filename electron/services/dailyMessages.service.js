@@ -15,7 +15,7 @@ const SUBSCRIPTION_NOTICE_DAYS = 3;
 // marketing: رسالة بيع، ما تتبعتش إلا بموافقة العميل (قانون 151/2020).
 // الباقي رسائل خدمة عن حاجة العميل نفسه طلبها، ودي ما بتحتاجش موافقة.
 const KINDS = {
-  appointment: { label: 'تذكير بموعد بكرة', cooldownDays: Infinity, marketing: false },
+  appointment: { label: 'تذكير بموعد', cooldownDays: Infinity, marketing: false },
   stale_deal: { label: 'صفقة واقفة', cooldownDays: 7, marketing: true },
   lead_followup: { label: 'متابعة عميل محتمل', cooldownDays: 7, marketing: true },
   subscription_expiring: { label: 'اشتراك قرب يخلص', cooldownDays: Infinity, marketing: false },
@@ -25,7 +25,7 @@ const NO_CONSENT_REASON = 'العميل مش موافق على الرسايل ا
 const LEAD_NO_CONSENT_REASON = 'عميل محتمل من غير موافقة مسجلة. حوّله لعميل وسجّل موافقته الأول.';
 
 const DEFAULT_TEMPLATES = {
-  appointment: 'أهلاً {name}، بنفكّر حضرتك بموعد {service} بكرة الساعة {time}. مستنيينك!',
+  appointment: 'أهلاً {name}، بنفكّر حضرتك بموعد {service} يوم {date} الساعة {time}. مستنيينك!',
   stale_deal: 'أهلاً {name}، حبيت أطمن على موضوع {deal}. لو في أي سؤال أنا موجود.',
   lead_followup: 'أهلاً {name}، بتواصل مع حضرتك بخصوص طلبك. تحب نكمل؟',
   subscription_expiring: 'أهلاً {name}، اشتراكك في {package} بيخلص يوم {date}. تحب نجدده؟',
