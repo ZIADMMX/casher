@@ -20,6 +20,11 @@ describe('gym training service', () => {
     runAllMigrations();
     trainerId = gym.createTrainer({ name: 'م. حسام', specialty: 'قوة', session_rate: 420 }).id;
     members = ['أ', 'ب', 'ج'].map((name) => db.prepare('INSERT INTO customers (name) VALUES (?)').run(name).lastInsertRowid);
+    // Class seats need a running subscription, and a PT package is paid into an open shift.
+    const userId = db.prepare("INSERT INTO users (username, password_hash, role) VALUES ('desk', 'x', 'cashier')").run().lastInsertRowid;
+    db.prepare("INSERT INTO shifts (user_id, opening_cash, status) VALUES (?, 0, 'open')").run(userId);
+    const pkg = db.prepare("INSERT INTO packages (name, type, price, duration_days) VALUES ('شهري', 'time_based', 500, 30)").run().lastInsertRowid;
+    members.slice(0, 2).forEach((customerId) => db.prepare("INSERT INTO customer_subscriptions (customer_id, package_id, status, end_date) VALUES (?, ?, 'active', '2099-01-01T00:00:00.000Z')").run(customerId, pkg));
   });
   afterAll(() => {
     console.log.mockRestore();
@@ -56,8 +61,14 @@ describe('gym training service', () => {
     expect(week.classes.find((c) => c.id === cls)).toMatchObject({ booked: 1, waitlist: 0, date: today });
   });
 
+  it('refuses a class seat to a member with no running subscription', () => {
+    const cls = gym.createClass({ name: 'يوجا', trainer_id: trainerId, weekday: gym.weekdayOf(today), start_time: '18:00' }).id;
+    expect(() => gym.bookClass({ classId: cls, customerId: members[2], date: today })).toThrow('اشتراك فعّال');
+  });
+
   it('logs PT sessions until the package is used up and feeds the trainer stats', () => {
     const { id } = gym.createPackage({ customerId: members[2], trainerId, sessions: 8 });
+    expect(db.prepare("SELECT total_amount, customer_id FROM sales WHERE notes IS NULL AND customer_id = ?").get(members[2])).toEqual({ total_amount: 3360, customer_id: members[2] });
     for (let i = 0; i < 8; i += 1) gym.logPtSession(id);
     expect(() => gym.logPtSession(id)).toThrow('خلصت');
     expect(gym.getPackages().find((p) => p.id === id)).toMatchObject({ remaining: 0, status: 'used_up' });

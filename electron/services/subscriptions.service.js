@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const subscriptionsRepo = require('../repositories/subscriptions.repository');
 const subscriptionsCache = require('./subscriptions.cache');
 const NotificationsService = require('./notifications.service');
@@ -130,6 +131,14 @@ function subscribeCustomer(data, userSession = {}) {
 
   const pkg = subscriptionsRepo.getPackageById(package_id);
   if (!pkg) throw new Error('الباقة المحددة غير موجودة');
+  if (pkg.is_active === 0) throw new Error('الباقة موقوفة ولا تُباع');
+  const customer = customersRepo.getById(Number(customer_id));
+  if (!customer || customer.is_active === 0) throw new Error('العميل غير موجود');
+  // One running subscription per member: selling a second one would take money for a plan the gate cannot tell apart.
+  subscriptionsRepo.updateAutoExpirationStatus();
+  if (subscriptionsRepo.getRunningSubscription(customer.id)) {
+    throw new Error('العميل عنده اشتراك شغال بالفعل. جدّده أو رقّيه بدل ما تبيعله اشتراك جديد');
+  }
 
   const startDateObj = new Date();
   const endDateObj = new Date();
@@ -145,7 +154,7 @@ function subscribeCustomer(data, userSession = {}) {
     notes: notes || null
   };
 
-  const subId = db.transaction(() => {
+  const subId = transactionOf(db).wrap(() => {
     const id = subscriptionsRepo.subscribeCustomer(payload);
     recordSubscriptionSale(subscriptionsRepo.getSubscriptionById(id), data, userSession);
     return id;
@@ -243,7 +252,7 @@ function renewSubscription(subscriptionId, userSession = {}, payment = {}) {
   const sub = subscriptionsRepo.getSubscriptionById(subscriptionId);
   if (!sub) throw new Error('الاشتراك غير موجود');
 
-  const renewedSub = db.transaction(() => {
+  const renewedSub = transactionOf(db).wrap(() => {
     const renewed = subscriptionsRepo.renewSubscription(subscriptionId, sub.duration_days || 30, sub.total_credits || 0);
     recordSubscriptionSale(sub, payment, userSession);
     return renewed;
@@ -315,7 +324,7 @@ function upgradeSubscription(subscriptionId, packageId, payment = {}, userSessio
   const pkg = subscriptionsRepo.getPackageById(packageId);
   const quote = upgradeQuote(sub, pkg);
 
-  const newId = db.transaction(() => {
+  const newId = transactionOf(db).wrap(() => {
     const start = new Date();
     const end = new Date(start.getTime() + (pkg.duration_days || 30) * DAY_MS);
     // Collect first: a missing shift or a bad payment split aborts before the member is touched.
@@ -357,7 +366,8 @@ function transferSubscription(subscriptionId, toCustomerId) {
 
 function checkExpiringSubscriptions() {
   // Called on a timer, so the reminder goes out once a day however often it runs.
-  const today = new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   if (settingsRepo.get('subscriptions_expiry_notified_on') === today) return;
   settingsRepo.set('subscriptions_expiry_notified_on', today);
 
@@ -391,6 +401,7 @@ function getSubscriptionStats() {
 }
 
 module.exports = {
+  recordSubscriptionSale,
   createPackage,
   getAllPackages,
   updatePackage,

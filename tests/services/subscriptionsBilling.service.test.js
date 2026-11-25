@@ -23,6 +23,9 @@ describe('subscription billing and freeze cap', () => {
     closeDatabase();
   });
 
+  // One running subscription per member: each test starts with the earlier ones closed.
+  beforeEach(() => { db.prepare("UPDATE customer_subscriptions SET status = 'cancelled'").run(); });
+
   const openShift = () => {
     const userId = db.prepare("INSERT INTO users (username, password_hash, role) VALUES ('reception', 'x', 'cashier')").run().lastInsertRowid;
     return db.prepare("INSERT INTO shifts (user_id, opening_cash, status) VALUES (?, 0, 'open')").run(userId).lastInsertRowid;
@@ -85,6 +88,38 @@ describe('subscription billing and freeze cap', () => {
       payments: [{ method: 'cash', amount: 0 }, { method: 'card', amount: 600 }],
     })).toThrow(/أكبر من صفر/);
     expect(db.prepare('SELECT COUNT(*) AS n FROM customer_subscriptions').get().n).toBe(subsBefore);
+  });
+
+  test('a member with a running subscription cannot be sold a second one', () => {
+    subscriptions.subscribeCustomer({ customer_id: customerId, package_id: pkgId });
+    expect(() => subscriptions.subscribeCustomer({ customer_id: customerId, package_id: pkgId })).toThrow(/اشتراك شغال/);
+  });
+
+  test('a stopped package is not sold', () => {
+    const stopped = db.prepare("INSERT INTO packages (name, type, price, duration_days, is_active) VALUES ('موقوف', 'time_based', 100, 30, 0)").run().lastInsertRowid;
+    expect(() => subscriptions.subscribeCustomer({ customer_id: customerId, package_id: stopped })).toThrow(/موقوفة/);
+  });
+
+  test('a cancelled subscription cannot be renewed', () => {
+    const sub = subscriptions.subscribeCustomer({ customer_id: customerId, package_id: pkgId });
+    db.prepare("UPDATE customer_subscriptions SET status = 'cancelled' WHERE id = ?").run(sub.id);
+    expect(() => subscriptions.renewSubscription(sub.id, {}, { payment_method: 'cash' })).toThrow(/ملغي/);
+  });
+
+  test('a package with history is switched off, not deleted; one never sold is deleted', () => {
+    expect(subscriptions.deletePackage(pkgId)).toEqual({ deactivated: true });
+    expect(db.prepare('SELECT is_active FROM packages WHERE id = ?').get(pkgId).is_active).toBe(0);
+    db.prepare('UPDATE packages SET is_active = 1 WHERE id = ?').run(pkgId);
+    const fresh = db.prepare("INSERT INTO packages (name, type, price, duration_days) VALUES ('جديد', 'time_based', 50, 30)").run().lastInsertRowid;
+    expect(subscriptions.deletePackage(fresh)).toBe(true);
+  });
+
+  test('using a session takes one credit from a session package and ends it at zero', () => {
+    const sessions = db.prepare("INSERT INTO packages (name, type, price, duration_days, total_credits) VALUES ('حصص', 'session_based', 300, 30, 2)").run().lastInsertRowid;
+    const sub = subscriptions.subscribeCustomer({ customer_id: customerId, package_id: sessions });
+    expect(subscriptions.consumeCredit(sub.id).remaining_credits).toBe(1);
+    expect(subscriptions.consumeCredit(sub.id)).toMatchObject({ remaining_credits: 0, status: 'depleted' });
+    expect(() => subscriptions.consumeCredit(sub.id)).toThrow();
   });
 
   test('credit needs a due date', () => {

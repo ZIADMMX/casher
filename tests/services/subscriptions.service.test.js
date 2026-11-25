@@ -7,6 +7,7 @@ jest.mock('../../electron/repositories/subscriptions.repository', () => ({
   getAllSubscriptions: jest.fn(() => []),
   getActiveSubscriptionByCustomer: jest.fn(() => ({ id: 50, remaining_credits: 10, status: 'active' })),
   updateAutoExpirationStatus: jest.fn(),
+  getRunningSubscription: jest.fn(() => null),
   consumeCredit: jest.fn(() => ({ id: 50, remaining_credits: 9, status: 'active', customer_name: 'محمد' })),
   freezeSubscription: jest.fn(() => ({ id: 50, status: 'frozen', customer_name: 'محمد' })),
   unfreezeSubscription: jest.fn(() => ({ id: 50, status: 'active', customer_name: 'محمد' })),
@@ -14,6 +15,7 @@ jest.mock('../../electron/repositories/subscriptions.repository', () => ({
   getSubscriptionStats: jest.fn(() => ({ active_subscriptions: 1 }))
 }));
 
+jest.mock('../../electron/repositories/customers.repository', () => ({ getById: jest.fn((id) => ({ id, name: 'محمد', is_active: 1 })) }));
 jest.mock('../../electron/services/notifications.service', () => ({ notify: jest.fn() }));
 
 const subscriptionsRepo = require('../../electron/repositories/subscriptions.repository');

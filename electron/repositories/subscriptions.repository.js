@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 /**
  * Subscriptions & Packages Repository
@@ -179,9 +180,15 @@ function updatePackage(id, data) {
 }
 
 function deletePackage(id) {
-  const activeSubs = db.prepare("SELECT COUNT(*) as count FROM customer_subscriptions WHERE package_id = ? AND status = 'active'").get(id);
-  if (activeSubs.count > 0) {
+  const running = db.prepare("SELECT COUNT(*) as count FROM customer_subscriptions WHERE package_id = ? AND status IN ('active', 'frozen')").get(id);
+  if (running.count > 0) {
     throw new Error('لا يمكن حذف باقة تحتوي على مشتركون نشطون حالياً');
+  }
+  // Old subscriptions keep pointing at the package (reports, history), so it is switched off instead of erased.
+  const used = db.prepare('SELECT COUNT(*) as count FROM customer_subscriptions WHERE package_id = ?').get(id);
+  if (used.count > 0) {
+    db.prepare('UPDATE packages SET is_active = 0 WHERE id = ?').run(id);
+    return { deactivated: true };
   }
   db.prepare("DELETE FROM packages WHERE id = ?").run(id);
   return true;
@@ -316,17 +323,21 @@ function consumeCredit(subscriptionId, creditsDeducted = 1, userId = null, saleI
     throw new Error(`رصيد الجلسات غير كافٍ. المتبقي: ${sub.remaining_credits}`);
   }
 
-  const consumeTx = db.transaction(() => {
+  const consumeTx = transactionOf(db).wrap(() => {
     // Atomic update with strict condition check (prevents TOCTOU overdraw)
+    // The package type lives on `packages`, not on the subscription row. Only session packages carry a balance.
     const updateResult = db.prepare(`
-      UPDATE customer_subscriptions 
-      SET remaining_credits = remaining_credits - ?,
+      UPDATE customer_subscriptions
+      SET remaining_credits = CASE
+            WHEN (SELECT type FROM packages WHERE id = package_id) = 'session_based' THEN remaining_credits - ?
+            ELSE remaining_credits
+          END,
           status = CASE
-            WHEN package_type = 'session_based' AND remaining_credits - ? = 0 THEN 'depleted'
+            WHEN (SELECT type FROM packages WHERE id = package_id) = 'session_based' AND remaining_credits - ? = 0 THEN 'depleted'
             ELSE status
           END
       WHERE id = ? AND status = 'active'
-        AND (package_type != 'session_based' OR remaining_credits >= ?)
+        AND ((SELECT type FROM packages WHERE id = package_id) != 'session_based' OR remaining_credits >= ?)
     `).run(creditsDeducted, creditsDeducted, subscriptionId, creditsDeducted);
 
     if (updateResult.changes === 0) {
@@ -364,7 +375,7 @@ function freezeSubscription(subscriptionId, reason = null, userId = null, days =
     throw new Error(`مدة التجميد تتجاوز المسموح. المتبقي ${maxFreeze - usedFreeze} يوم`);
   }
 
-  const freezeTx = db.transaction(() => {
+  const freezeTx = transactionOf(db).wrap(() => {
     const now = new Date().toISOString();
     const until = freezeDays ? new Date(new Date(now).getTime() + freezeDays * 86400000).toISOString() : null;
     db.prepare(`
@@ -389,7 +400,7 @@ function unfreezeSubscription(subscriptionId, at = null) {
   if (!sub) throw new Error('الاشتراك غير موجود');
   if (sub.status !== 'frozen') throw new Error('الاشتراك ليس مجتمداً');
 
-  const unfreezeTx = db.transaction(() => {
+  const unfreezeTx = transactionOf(db).wrap(() => {
     const freezeLog = db.prepare(`
       SELECT * FROM subscription_freeze_logs 
       WHERE subscription_id = ? AND unfreeze_date IS NULL 
@@ -436,8 +447,11 @@ function unfreezeSubscription(subscriptionId, at = null) {
 function renewSubscription(subscriptionId, additionalDays, additionalCredits = 0) {
   const sub = getSubscriptionById(subscriptionId);
   if (!sub) throw new Error('الاشتراك غير موجود');
+  // A cancelled (e.g. upgraded) subscription must not come back to life, and a frozen one is released, not renewed.
+  if (sub.status === 'cancelled') throw new Error('الاشتراك ملغي ولا يمكن تجديده، اعمل اشتراك جديد');
+  if (sub.status === 'frozen') throw new Error('الاشتراك مجمّد، فك التجميد الأول');
 
-  const renewTx = db.transaction(() => {
+  const renewTx = transactionOf(db).wrap(() => {
     const baseDate = (new Date(sub.end_date) > new Date()) ? new Date(sub.end_date) : new Date();
     baseDate.setDate(baseDate.getDate() + additionalDays);
     const newEndDateIso = baseDate.toISOString();

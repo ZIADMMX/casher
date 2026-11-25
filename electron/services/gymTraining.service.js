@@ -1,4 +1,8 @@
 const repo = require('../repositories/gymTraining.repository');
+const { transactionOf } = require('../database/transaction');
+const customersRepo = require('../repositories/customers.repository');
+const subscriptionsRepo = require('../repositories/subscriptions.repository');
+const { recordSubscriptionSale } = require('./subscriptions.service');
 const PT_PLANS = require('../../shared/gymPtPlans.json');
 
 const TONES = ['peach', 'stone', 'sky'];
@@ -172,12 +176,14 @@ function bookClass({ classId, customerId, date } = {}) {
   const id = requireId(classId, 'الحصة');
   const customer = requireId(customerId, 'العضو');
   const sessionDate = requireDate(date);
-  return repo.db.transaction(() => {
+  return transactionOf(repo.db).wrap(() => {
     const cls = repo.getClassById(id);
     if (!cls) throw new Error('الحصة غير موجودة');
     if (weekdayOf(sessionDate) !== cls.weekday) throw new Error('التاريخ لا يوافق يوم الحصة');
     if (sessionDate < todayIso()) throw new Error('لا يمكن الحجز في حصة انتهت');
     if (!repo.customerExists(customer)) throw new Error('العضو غير موجود');
+    // A class seat is part of the membership: no running subscription, no seat.
+    if (!subscriptionsRepo.getActiveSubscriptionByCustomer(customer)) throw new Error('العضو مالوش اشتراك فعّال، جدّد اشتراكه الأول');
     const status = repo.countBooked(id, sessionDate) >= cls.capacity ? 'waitlist' : 'booked';
     try {
       return { id: repo.insertBooking(id, customer, sessionDate, status), status };
@@ -198,7 +204,7 @@ function setAttendance({ bookingId, attended } = {}) {
 
 // Cancelling a confirmed seat moves the first waiting member into it.
 function cancelBooking(bookingId) {
-  return repo.db.transaction(() => {
+  return transactionOf(repo.db).wrap(() => {
     const booking = repo.getBooking(requireId(bookingId, 'الحجز'));
     if (!booking) throw new Error('الحجز غير موجود');
     repo.deleteBooking(booking.id);
@@ -221,26 +227,35 @@ function getPackages() {
   }));
 }
 
-function createPackage({ customerId, trainerId, sessions } = {}) {
+function createPackage({ customerId, trainerId, sessions, ...payment } = {}) {
   const customer = requireId(customerId, 'العضو');
   const trainer = repo.getTrainerById(requireId(trainerId, 'المدرب'));
   if (!trainer) throw new Error('المدرب غير موجود');
   if (!repo.customerExists(customer)) throw new Error('العضو غير موجود');
   const { plan, total } = quotePackage(trainer.session_rate, sessions);
-  const id = repo.createPackage({
-    customer_id: customer,
-    trainer_id: trainer.id,
-    sessions_total: plan.sessions,
-    unit_price: money(total / plan.sessions),
-    discount_pct: plan.discountPct,
-    total,
-    valid_until: addDays(todayIso(), plan.validDays),
-  });
+  // The package is money taken at the counter: it goes to the open shift like a subscription sale, in the same unit of work.
+  const member = customersRepo.getById(customer);
+  const id = transactionOf(repo.db).wrap(() => {
+    const packageId = repo.createPackage({
+      customer_id: customer,
+      trainer_id: trainer.id,
+      sessions_total: plan.sessions,
+      unit_price: money(total / plan.sessions),
+      discount_pct: plan.discountPct,
+      total,
+      valid_until: addDays(todayIso(), plan.validDays),
+    });
+    recordSubscriptionSale(
+      { customer_id: customer, customer_name: member?.name, customer_phone: member?.phone, package_price: total },
+      { payments: payment.payments, payment_method: payment.payment_method, due_date: payment.due_date },
+    );
+    return packageId;
+  })();
   return { id, total };
 }
 
 function logPtSession(packageId) {
-  return repo.db.transaction(() => {
+  return transactionOf(repo.db).wrap(() => {
     const pkg = repo.getPackageById(requireId(packageId, 'الباقة'));
     if (!pkg) throw new Error('الباقة غير موجودة');
     const status = packageStatus(pkg, todayIso());
