@@ -78,8 +78,8 @@ function previewCustomizedCatalog({ sectorKey, categories = [], products = [], a
   const preset = getPresetByKey(sectorKey);
 
   const finalCats = categories.length > 0 ? categories : (preset?.starter_categories || []);
-  const finalProds = products.length > 0 ? products : (preset?.starter_products || []);
-  const finalAddons = addons.length > 0 ? addons : (preset?.starter_addons || []);
+  const finalProds = products;
+  const finalAddons = addons;
 
   let estimatedCost = 0;
   let estimatedRetailValue = 0;

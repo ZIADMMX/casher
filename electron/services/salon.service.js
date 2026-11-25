@@ -173,79 +173,6 @@ function getStylistCommissionsSummary(filters = {}) {
   );
 }
 
-// 6. تهيئة بيانات افتراضية لقطاع الصالونات إن لم تكن موجودة
-function seedSalonDefaultsIfEmpty() {
-  const chairCount = salonRepo.countChairs();
-  if (chairCount.count === 0) {
-    salonRepo.createChair({ name: 'كرسي 1 (حلاقة كلاسيك)', station_type: 'barber_chair' });
-    salonRepo.createChair({ name: 'كرسي 2 (حلاقة وذقن VIP)', station_type: 'barber_chair' });
-    salonRepo.createChair({ name: 'كرسي 3 (استشوار وتصفيف)', station_type: 'hair_styling' });
-    salonRepo.createChair({ name: 'ركن تنظيف البشرة والسبا', station_type: 'skincare' });
-  }
-
-  const serviceCount = salonRepo.countServices();
-  if (serviceCount.count === 0) {
-    salonRepo.createService({
-      name: 'قص شعر وتصفيف استشوار',
-      category: 'شعر',
-      duration_minutes: 30,
-      price: 150,
-      commission_type: 'percentage',
-      commission_value: 20,
-    });
-    salonRepo.createService({
-      name: 'حلاقة ذقن وتحديد بالبخار',
-      category: 'ذقن',
-      duration_minutes: 20,
-      price: 80,
-      commission_type: 'percentage',
-      commission_value: 20,
-    });
-    salonRepo.createService({
-      name: 'جلسة تنظيف بشرة ماسك وماكينة بخار',
-      category: 'عناية وبشرة',
-      duration_minutes: 45,
-      price: 250,
-      commission_type: 'fixed',
-      commission_value: 50,
-    });
-    salonRepo.createService({
-      name: 'بروتين علاجي للشعر وتنعيم',
-      category: 'علاجات الشعر',
-      duration_minutes: 90,
-      price: 800,
-      commission_type: 'percentage',
-      commission_value: 25,
-    });
-    salonRepo.createService({
-      name: 'باكج عريس كامل (شعر + ذقن + حمام بخار + ماسكات)',
-      category: 'باكجات عرسان',
-      duration_minutes: 120,
-      price: 1200,
-      commission_type: 'fixed',
-      commission_value: 300,
-    });
-  }
-
-  const pkgCount = salonRepo.countPackages();
-  if (pkgCount.count === 0) {
-    salonRepo.createPackage({
-      name: 'كارت باقة 5 قصات شعر + 1 هدية',
-      price: 600,
-      total_visits: 6,
-      validity_days: 120,
-      description: 'كارت زيارات توفيري يمنحك 6 قصات شعر بسعر 4',
-    });
-    salonRepo.createPackage({
-      name: 'باقة العناية الشهرية الشاملة',
-      price: 900,
-      total_visits: 4,
-      validity_days: 30,
-      description: 'جلسة أسبوعية تتضمن حلاقة كاملة وتنظيف بشرة ومساج',
-    });
-  }
-}
-
 function seatCustomerOnChair(data) {
   return salonRepo.seatCustomerOnChair(data);
 }
@@ -332,6 +259,5 @@ module.exports = {
   setPackageActive,
   applyCoupon,
   getTipPoolSummary,
-  seedSalonDefaultsIfEmpty,
 };
 

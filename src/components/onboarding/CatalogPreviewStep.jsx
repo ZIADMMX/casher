@@ -104,10 +104,7 @@ export default function CatalogPreviewStep({
               { name: 'عام', station: 'المتجر الرئيسي' },
               { name: 'خدمات سريعة', station: 'المتجر الرئيسي' },
             ],
-            starter_products: [
-              { name: 'بند تجريبي 1', category_name: 'عام', selling_price: 150, purchase_price: 100, stock_quantity: 15 },
-              { name: 'بند تجريبي 2', category_name: 'عام', selling_price: 85, purchase_price: 50, stock_quantity: 20 },
-            ],
+            starter_products: [],
             starter_addons: [],
             starter_working_hours: {
               open_time: '09:00',

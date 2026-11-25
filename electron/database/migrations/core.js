@@ -266,12 +266,12 @@ function migrateSettingsTable() {
   `);
 
   const defaultSettings = {
-    store_name: 'بوتيك الفخامة',
-    store_tagline: 'أحدث صيحات الموضة والأزياء',
-    store_phone: '01000000000',
-    store_address: 'العنوان الرئيسي - المحل',
+    store_name: '',
+    store_tagline: '',
+    store_phone: '',
+    store_address: '',
     store_logo: '',
-    receipt_footer: 'الاستبدال والاسترجاع خلال 14 يوماً من تاريخ الشراء بالفاتورة الأصلية. شكراً لزيارتكم!',
+    receipt_footer: '',
     receipt_paper_size: '80mm',
     show_logo_on_receipt: '1',
     show_barcode_on_receipt: '1',

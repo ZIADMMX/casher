@@ -317,7 +317,7 @@ function provisionSectorData({
     }
 
     // 5. إنشاء المنتجات والمتغيرات والأرصدة
-    const finalProducts = products.length > 0 ? products : (preset?.starter_products || []);
+    const finalProducts = products;
     const insertProduct = db.prepare(`
       INSERT INTO products (name, description, category_id, image_path, is_service)
       VALUES (?, ?, ?, ?, ?)

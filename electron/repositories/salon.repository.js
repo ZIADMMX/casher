@@ -871,26 +871,11 @@ function findConflict(column, id, date, startTime, endTime) {
 const findChairConflict = (chairId, date, startTime, endTime) => findConflict('chair_id', chairId, date, startTime, endTime);
 const findStylistConflict = (stylistId, date, startTime, endTime) => findConflict('stylist_id', stylistId, date, startTime, endTime);
 
-function countChairs() {
-  return db.prepare('SELECT COUNT(*) as count FROM salon_chairs').get();
-}
-
-function countServices() {
-  return db.prepare('SELECT COUNT(*) as count FROM salon_services').get();
-}
-
-function countPackages() {
-  return db.prepare('SELECT COUNT(*) as count FROM salon_packages').get();
-}
-
 module.exports = {
   findChairConflict,
   setPackageActive,
   setCouponActive,
   findStylistConflict,
-  countChairs,
-  countServices,
-  countPackages,
   getAllChairs,
   getChairById,
   createChair,

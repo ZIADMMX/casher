@@ -545,7 +545,7 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
     || [currentUser.firstName, currentUser.lastName].filter(Boolean).join(' ')
     || currentUser.username;
   const initial = displayName ? displayName.charAt(0).toUpperCase() : 'U';
-  const storeName = settings?.store_name || 'بوتيك الفخامة';
+  const storeName = settings?.store_name || '';
 
   async function handleRestart() {
     if (isRestarting || !window.confirm('سيتم إعادة تشغيل البرنامج. قد تفقد أي بيانات لم تحفظها. هل تريد المتابعة؟')) {

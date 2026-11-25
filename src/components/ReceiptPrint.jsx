@@ -26,7 +26,7 @@ function ReceiptPrint({ sale }) {
       ? 'بطاقة / فيزا'
       : 'آجل';
 
-  const storeName = settings?.store_name || 'بوتيك الفخامة';
+  const storeName = settings?.store_name || '';
   const paperSize = settings?.receipt_paper_size || '80mm';
   const showLogo = settings?.show_logo_on_receipt === '1' && settings?.store_logo;
   const showCashier = settings?.show_cashier_name === '1';

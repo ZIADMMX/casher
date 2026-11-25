@@ -36,12 +36,12 @@ function SettingsPage() {
   useEffect(() => {
     if (settings) {
       setFormData({
-        store_name: settings.store_name || (isLawFirm ? 'مكتب المحاماة' : 'بوتيك الفخامة'),
+        store_name: settings.store_name || '',
         store_tagline: settings.store_tagline || '',
         store_phone: settings.store_phone || '',
         store_address: settings.store_address || '',
         store_logo: settings.store_logo || '',
-        receipt_footer: settings.receipt_footer || 'الاستبدال والاسترجاع خلال 14 يوماً من تاريخ الشراء بالفاتورة الأصلية. شكراً لزيارتكم!',
+        receipt_footer: settings.receipt_footer || '',
       });
     }
   }, [isLawFirm, settings]);
@@ -225,7 +225,7 @@ function SettingsPage() {
                   type="text"
                   name="store_name"
                   className="form-input form-input-lg"
-                  placeholder={isLawFirm ? 'مثال: مكتب الأستاذ / شركة المحاماة' : 'مثال: بوتيك الفخامة، محل براند ستور...'}
+                  placeholder={isLawFirm ? 'مثال: مكتب الأستاذ / شركة المحاماة' : 'اسم المحل'}
                   value={formData.store_name}
                   onChange={handleChange}
                   required

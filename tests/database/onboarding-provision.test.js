@@ -19,27 +19,31 @@ describe('onboarding provisioning', () => {
     closeDatabase();
   });
 
-  it('creates gym packages from the edited plan items, and stock only for goods', () => {
-    const preset = onboardingRepo.getPresetByKey('subscriptions_gym');
-    const products = preset.starter_products.map((p) => (
-      p.name.includes('شهري') ? { ...p, selling_price: 500 } : p
-    ));
-    // a hand-added package without terms stays a plain service, not a package
-    products.push({ name: 'جلسة InBody', category_name: preset.starter_categories[0].name, selling_price: 100, is_service: true });
+  it('ships no sample products or add-ons: the owner types everything', () => {
+    for (const preset of onboardingRepo.getPresets()) {
+      expect(preset.starter_products).toEqual([]);
+      expect(preset.starter_addons).toEqual([]);
+    }
+  });
 
-    const payload = validateProvisionPayload({
-      sectorKey: 'subscriptions_gym',
-      storeName: 'جيم تجربة',
-      categories: preset.starter_categories,
-      products,
-    });
+  it('creates gym packages from the plan items the owner entered, and stock only for goods', () => {
+    const preset = onboardingRepo.getPresetByKey('subscriptions_gym');
+    const category = preset.starter_categories[0].name;
+    const products = [
+      { name: 'عضوية شهرية', category_name: category, selling_price: 500, is_service: true, package: { type: 'time_based', duration_days: 30 } },
+      { name: 'باقة 12 حصة', category_name: category, selling_price: 900, is_service: true, package: { type: 'session_based', duration_days: 60, total_credits: 12 } },
+      { name: 'بروتين', category_name: category, selling_price: 100, purchase_price: 70, stock_quantity: 40 },
+      // a hand-added item without terms stays a plain service, not a package
+      { name: 'جلسة InBody', category_name: category, selling_price: 100, is_service: true },
+    ];
+
+    const payload = validateProvisionPayload({ sectorKey: 'subscriptions_gym', storeName: 'جيم', categories: preset.starter_categories, products });
     const summary = onboardingRepo.provisionSectorData(payload);
 
     const packages = db.prepare('SELECT name, type, price, duration_days, total_credits FROM packages ORDER BY id').all();
-    expect(summary.packages_count).toBe(4);
-    expect(packages).toHaveLength(4);
-    expect(packages.find((p) => p.name.includes('شهري'))).toMatchObject({ price: 500, duration_days: 30, type: 'time_based' });
-    expect(packages.find((p) => p.name.includes('PT'))).toMatchObject({ total_credits: 12, type: 'session_based' });
+    expect(summary.packages_count).toBe(2);
+    expect(packages.find((p) => p.name.includes('شهرية'))).toMatchObject({ price: 500, duration_days: 30, type: 'time_based' });
+    expect(packages.find((p) => p.name.includes('12'))).toMatchObject({ total_credits: 12, type: 'session_based' });
 
     const rows = db.prepare(`
       SELECT p.name, p.is_service, v.stock_quantity, v.barcode

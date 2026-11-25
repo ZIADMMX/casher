@@ -151,7 +151,6 @@ const { registerEInvoiceHandlers } = require('./handlers/einvoice.handler');
 const { registerAppHandlers } = require('./handlers/app.handler');
 const { registerRecoveryHandlers } = require('./handlers/recovery.handler');
 const recoveryService = require('./services/recovery.service');
-const salonService = require('./services/salon.service');
 const { configureUpdater } = require('./updater');
 
 // تعطيل تسريع كارت الشاشة (Hardware Acceleration) لمنع تجمد التطبيق على أجهزة ويندوز والكروت المدمجة
@@ -419,11 +418,6 @@ app.whenReady().then(async () => {
   registerRecoveryHandlers({ isAppUrl });
   registerReturnsHandlers();
   registerExportHandlers();
-  try {
-    salonService.seedSalonDefaultsIfEmpty();
-  } catch (e) {
-    logError('SeedSalonDefaults', e);
-  }
 
   const { registerUIConfigHandlers } = require('./handlers/ui-config.handler');
   registerUIConfigHandlers();

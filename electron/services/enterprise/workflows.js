@@ -15,67 +15,7 @@ function seedDefaultWorkflows(forceReset = false) {
       }
     }
 
-    // 1. Maintenance Workflow (الصيانة والورشة)
-    const wfMaintId = enterpriseRepo.createWorkflow({
-      module_key: 'general',
-      entity_type: 'maintenance_ticket',
-      name: 'سير عمل صيانة الأجهزة والخدمات',
-      description: 'مسار تذاكر ورشة الصيانة: استلام ← فحص ← انتظار قطعة ← جاهز ← تم التسليم',
-      business_profile_key: 'maintenance',
-      is_active: 1
-    });
-
-    enterpriseRepo.addWorkflowStatus(wfMaintId, { status_key: 'received', status_label: 'استلام الجهاز', badge_color: '#3b82f6', step_order: 1, is_initial: 1 });
-    enterpriseRepo.addWorkflowStatus(wfMaintId, { status_key: 'inspection', status_label: 'فحص وتشخيص', badge_color: '#8b5cf6', step_order: 2, sla_hours: 24 });
-    enterpriseRepo.addWorkflowStatus(wfMaintId, { status_key: 'waiting_part', status_label: 'انتظار قطعة غيار', badge_color: '#f59e0b', step_order: 3, sla_hours: 72 });
-    enterpriseRepo.addWorkflowStatus(wfMaintId, { status_key: 'ready', status_label: 'جاهز للتسليم', badge_color: '#10b981', step_order: 4 });
-    enterpriseRepo.addWorkflowStatus(wfMaintId, { status_key: 'delivered', status_label: 'تم التسليم للمشتري', badge_color: '#059669', step_order: 5, is_final: 1 });
-
-    enterpriseRepo.saveWorkflowTransitions(wfMaintId, [
-      { from_status_key: 'received', to_status_key: 'inspection', allowed_roles_json: ['admin', 'manager', 'cashier', 'technician'], auto_action_type: 'none' },
-      { from_status_key: 'inspection', to_status_key: 'waiting_part', allowed_roles_json: ['admin', 'manager', 'technician'], auto_action_type: 'send_notification', sla_limit_hours: 72, sla_alert_message: 'لو التذكرة واقفة 3 أيام نبّه بخصوص قطعة الغيار' },
-      { from_status_key: 'inspection', to_status_key: 'ready', allowed_roles_json: ['admin', 'manager', 'technician'], auto_action_type: 'send_notification' },
-      { from_status_key: 'waiting_part', to_status_key: 'ready', allowed_roles_json: ['admin', 'manager', 'technician'], auto_action_type: 'stock_deduct' },
-      { from_status_key: 'ready', to_status_key: 'delivered', allowed_roles_json: ['admin', 'manager', 'cashier'], auto_action_type: 'print_receipt' }
-    ]);
-
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'TK-701',
-      workflow_id: wfMaintId,
-      entity_type: 'maintenance_ticket',
-      title: 'تغيير شاشة آيفون 13 برو أصلية',
-      customer_name: 'أحمد محمود',
-      customer_phone: '01012345678',
-      current_status_key: 'waiting_part',
-      assigned_role: 'technician',
-      notes: 'تم فحص الجهاز والشاشة غير متوفرة حالياً، تم طلب القطعة من المورد'
-    });
-
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'TK-702',
-      workflow_id: wfMaintId,
-      entity_type: 'maintenance_ticket',
-      title: 'فحص عطل باور ولاب توب ديل',
-      customer_name: 'محمد الشريف',
-      customer_phone: '01122334455',
-      current_status_key: 'inspection',
-      assigned_role: 'technician',
-      notes: 'الجهاز لا يعمل إطلاقاً عند الضغط على زر التشغيل'
-    });
-
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'TK-703',
-      workflow_id: wfMaintId,
-      entity_type: 'maintenance_ticket',
-      title: 'صيانة بوردة وبلايستيشن 5',
-      customer_name: 'سارة فاروق',
-      customer_phone: '01233445566',
-      current_status_key: 'ready',
-      assigned_role: 'cashier',
-      notes: 'تم الإصلاح وتجربة الجهاز بنجاح، بانتظار استلام العميل'
-    });
-
-    // 2. Gym Subscriptions Workflow (الجيم والاشتراكات)
+    // 1. Gym Subscriptions Workflow (الجيم والاشتراكات)
     const wfGymId = enterpriseRepo.createWorkflow({
       module_key: 'subscriptions',
       entity_type: 'subscription',
@@ -100,29 +40,6 @@ function seedDefaultWorkflows(forceReset = false) {
       { from_status_key: 'renewal_pending', to_status_key: 'expired', allowed_roles_json: ['admin', 'manager'], auto_action_type: 'none' }
     ]);
 
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'SUB-101',
-      workflow_id: wfGymId,
-      entity_type: 'subscription',
-      title: 'اشتراك جيم سنوي VIP مع مدرب شخصي',
-      customer_name: 'حازم الإمام',
-      customer_phone: '01000112233',
-      current_status_key: 'active',
-      assigned_role: 'manager',
-      notes: 'اشتراك شامل السونا والحديد والسباحة'
-    });
-
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'SUB-102',
-      workflow_id: wfGymId,
-      entity_type: 'subscription',
-      title: 'طلب تجميد اشتراك لمدة 14 يوم بسبب السفر',
-      customer_name: 'علي حسن',
-      customer_phone: '01111223344',
-      current_status_key: 'frozen',
-      assigned_role: 'manager',
-      notes: 'طلب العضو إيقاف الاشتراك مؤقتاً لحين العودة'
-    });
 
     // 3. Delivery Request Workflow (طلبات التوصيل)
     const wfDelivId = enterpriseRepo.createWorkflow({
@@ -147,18 +64,6 @@ function seedDefaultWorkflows(forceReset = false) {
       { from_status_key: 'shipping', to_status_key: 'returned', allowed_roles_json: ['admin', 'manager'], auto_action_type: 'none' }
     ]);
 
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'DEL-201',
-      workflow_id: wfDelivId,
-      entity_type: 'delivery_request',
-      title: 'توصيل شحنة ملابس وأقمشة أونلاين',
-      customer_name: 'منى عبد العزيز',
-      customer_phone: '01288776655',
-      current_status_key: 'shipping',
-      assigned_role: 'cashier',
-      notes: 'تم التسليم لمندوب التوصيل والطلب في الطريق للعميل'
-    });
-
     // 4. Purchase Order Workflow (أمر شراء)
     const wfPOId = enterpriseRepo.createWorkflow({
       module_key: 'purchases',
@@ -180,18 +85,6 @@ function seedDefaultWorkflows(forceReset = false) {
       { from_status_key: 'ordered', to_status_key: 'received', allowed_roles_json: ['admin', 'manager'], auto_action_type: 'stock_deduct' }
     ]);
 
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'PO-501',
-      workflow_id: wfPOId,
-      entity_type: 'purchase_order',
-      title: 'طلب توريد شاشات وقطع غيار أصلية من المورد',
-      customer_name: 'شركة التكنولوجيا المتقدمة',
-      customer_phone: '0223456789',
-      current_status_key: 'pending_approval',
-      assigned_role: 'manager',
-      notes: 'طلب توريد عدد 50 شاشة آيفون و20 بوردة صيانة'
-    });
-
     // 5. Return Order Workflow (مرتجع)
     const wfRetId = enterpriseRepo.createWorkflow({
       module_key: 'returns',
@@ -212,18 +105,6 @@ function seedDefaultWorkflows(forceReset = false) {
       { from_status_key: 'inspecting', to_status_key: 'completed', allowed_roles_json: ['admin', 'manager'], auto_action_type: 'stock_deduct' },
       { from_status_key: 'inspecting', to_status_key: 'rejected', allowed_roles_json: ['admin', 'manager'], auto_action_type: 'none' }
     ]);
-
-    enterpriseRepo.createWorkflowTicket({
-      ticket_number: 'RET-801',
-      workflow_id: wfRetId,
-      entity_type: 'return_order',
-      title: 'طلب استبدال قميص رجالي بسبب المقاس',
-      customer_name: 'خالد سعيد',
-      customer_phone: '01099887766',
-      current_status_key: 'inspecting',
-      assigned_role: 'cashier',
-      notes: 'العميل يرغب باستبدال القميص بمقاس أكبر XL'
-    });
 
     return enterpriseRepo.getWorkflows();
   } catch (err) {
@@ -315,12 +196,6 @@ function saveWorkflowTransitions(workflowId, transitionsArray) {
 function getWorkflowTickets(workflowId, statusKey = null) {
   if (!workflowId) return [];
   return enterpriseRepo.getWorkflowTickets(workflowId, statusKey);
-}
-
-// التذاكر اللي الكاشير ممكن يحصّلها. الحد الأقصى ثابت عشان استدعاء الـ IPC
-// المباشر ما يسحبش الجدول كله.
-function getUnbilledTickets() {
-  return enterpriseRepo.getUnbilledTickets(100);
 }
 
 // ضمان الإصلاح بيبدأ من يوم التحصيل، مش من يوم فتح التذكرة.
@@ -426,7 +301,6 @@ module.exports = {
   deleteWorkflowStatus,
   saveWorkflowTransitions,
   getWorkflowTickets,
-  getUnbilledTickets,
   warrantyUntilFor,
   createWorkflowTicket,
   updateTicketStatus,
