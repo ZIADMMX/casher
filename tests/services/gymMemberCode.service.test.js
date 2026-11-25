@@ -32,6 +32,12 @@ describe('gym member QR codes', () => {
     expect(members.getMemberCode(ahmed).qr).toBe(a.qr);
   });
 
+  it('gives 200 members 200 different tokens', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => db.prepare('INSERT INTO customers (name) VALUES (?)').run('عضو ' + i).lastInsertRowid);
+    const tokens = new Set(ids.map((id) => members.getMemberCode(id).qr.split('-')[2]));
+    expect(tokens.size).toBe(200);
+  });
+
   it('rejects an unknown member', () => {
     expect(() => members.getMemberCode(99999)).toThrow('العميل غير موجود');
     expect(() => members.getMemberCode('x')).toThrow();

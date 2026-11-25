@@ -7,6 +7,7 @@ import Kpi from './GymKpi.jsx';
 import GymChurnAlertBadge from './GymChurnAlertBadge.jsx';
 import { STATUS, statusOf } from '../../utils/gymMembers.js';
 import { openWhatsapp } from '../../utils/whatsapp.js';
+import { buildMemberCardBlob, downloadBlob, sendMemberCardWhatsapp } from '../../utils/memberCard.js';
 import { RESULT, WEEKDAYS, analyzeVisits, fromDb, hourLabel, timeLabel } from '../../utils/gymAttendance.js';
 
 const SHOWN = 20;
@@ -52,7 +53,14 @@ function Bars({ values, label, caption }) {
 
 export default function GymMemberProfile({ member, customer, subs, onBack, onRenew, onOpenFile, onSubscribe, onPay, onCopy }) {
   const { loading, visits, ledger, sales, profile } = useHistory(member.id);
-  const qr = useMemberQr(member.id);
+  const qr = useMemberQr(member.id, 400);
+  const [cardNote, setCardNote] = useState('');
+  const cardAction = (action) => async () => {
+    setCardNote('');
+    try { setCardNote(await action()); } catch (e) { setCardNote(e?.message || 'تعذر تجهيز الكارت'); }
+  };
+  const downloadCard = cardAction(async () => { downloadBlob(await buildMemberCardBlob(member), `${member.code}.png`); return 'اتنزّل الكارت بجودة HD.'; });
+  const sendCard = cardAction(async () => ((await sendMemberCardWhatsapp(member)) ? 'الكارت اتنسخ. الصقه في المحادثة (Ctrl+V) واضغط إرسال.' : 'الكارت اتنزّل. اسحبه على المحادثة واضغط إرسال.'));
   const [now] = useState(() => Date.now());
   const [visitsShown, setVisitsShown] = useState(SHOWN);
   const [moneyShown, setMoneyShown] = useState(SHOWN);
@@ -204,9 +212,11 @@ export default function GymMemberProfile({ member, customer, subs, onBack, onRen
             {qr ? <img src={qr} alt={`QR ${member.code}`} width="200" height="200" /> : <div className="gpf-qr__ph" aria-hidden="true" />}
             <b dir="ltr" className="gmp-code">{member.code}</b>
             <div className="gpf-qr__actions">
-              {qr && <a className="gms-btn" href={qr} download={`${member.code}.png`}><LineIcon name="download" size={16} /> تنزيل</a>}
+              {qr && <button type="button" className="gms-btn" onClick={downloadCard}><LineIcon name="download" size={16} /> تنزيل HD</button>}
+              {qr && member.phone && <button type="button" className="gms-btn" onClick={sendCard}><LineIcon name="whatsapp" size={16} /> إرسال واتساب</button>}
               <button type="button" className="gms-btn" onClick={() => onCopy(member.code, 'الكود')}>نسخ الكود</button>
             </div>
+            {cardNote && <p role="status" className="gmp-code">{cardNote}</p>}
           </section>
 
           <section className="gms-card gpf-card" aria-label="بيانات العضو">

@@ -12,8 +12,13 @@ function getProfile(customerId) {
 
 // The member's secret QR token, created on first use (12 random hex characters).
 function ensureCode(customerId) {
-  db.prepare("INSERT OR IGNORE INTO gym_member_codes (customer_id, token) VALUES (?, lower(hex(randomblob(6))))").run(customerId);
-  return db.prepare('SELECT token FROM gym_member_codes WHERE customer_id = ?').get(customerId).token;
+  // token is UNIQUE: in the one-in-281-trillion case that two members draw the same token the insert is ignored, so draw again.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    db.prepare("INSERT OR IGNORE INTO gym_member_codes (customer_id, token) VALUES (?, lower(hex(randomblob(6))))").run(customerId);
+    const row = db.prepare('SELECT token FROM gym_member_codes WHERE customer_id = ?').get(customerId);
+    if (row) return row.token;
+  }
+  throw new Error('تعذر إنشاء كود للعضو، حاول تاني');
 }
 
 function getAllProfiles() {
