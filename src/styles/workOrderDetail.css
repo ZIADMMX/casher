@@ -167,3 +167,10 @@
 .wtc-frame { display: block; inline-size: min(420px, 86vw); block-size: 72vh; border: 0; border-radius: 18px; background: #FFF6EA; }
 @keyframes wtc-pop { from { opacity: 0; transform: scale(0.92); } }
 @media (prefers-reduced-motion: reduce) { .wtc-photos figure { animation: none; } }
+
+.wod-preset { display: flex; align-items: stretch; }
+.wod-preset > button:first-child { flex: 1; }
+.wod-preset > button + button { flex: 0 0 auto; padding-inline: 10px; opacity: .6; }
+.wod-save-preset { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.wod-price { inline-size: 84px; padding: 4px 6px; border: 1px solid var(--wk-line, #e2e8f0); border-radius: 6px; font: inherit; }
+.ci-warranty { margin: 0 0 12px; }

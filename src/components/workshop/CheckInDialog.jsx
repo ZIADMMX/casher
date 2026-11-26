@@ -66,6 +66,7 @@ export default function CheckInDialog({ vehicle: initial, onClose, onDone }) {
   const [done, setDone] = useState(null);
   const [printing, setPrinting] = useState(false);
   const noteInputs = useRef([]);
+  const [warranties, setWarranties] = useState([]);
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -73,6 +74,14 @@ export default function CheckInDialog({ vehicle: initial, onClose, onDone }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   useEffect(() => { if (selected !== null) noteInputs.current[selected]?.focus(); }, [selected]);
+  // A car still under the workshop's own warranty is flagged before a new order is opened for it.
+  useEffect(() => {
+    setWarranties([]);
+    if (!vehicle?.plate) return undefined;
+    let alive = true;
+    Promise.resolve(workshopApi.findVehicleByPlate(vehicle.plate)).then((r) => alive && setWarranties(r?.warranties || [])).catch(() => {});
+    return () => { alive = false; };
+  }, [vehicle?.plate]);
 
   const last = vehicle?.odometer || 0;
   const odo = odometer === '' ? null : Number(odometer);
@@ -138,6 +147,11 @@ export default function CheckInDialog({ vehicle: initial, onClose, onDone }) {
             </div>
           </div>
         ) : step === 'pick' ? <VehiclePicker onPick={(x) => { setVehicle(x); setOdometer(x.odometer ? String(x.odometer) : ''); setStep('check'); }} /> : (<>
+          {warranties.length > 0 && (
+            <p className="wk-error ci-warranty" role="status">
+              السيارة تحت ضمان الورشة: أمر <b dir="ltr">{warranties[0].order_number}</b> لحد {new Date(`${warranties[0].warranty_until}T00:00:00`).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })}. راجع إن كان الشغل ده راجع من الضمان.
+            </p>
+          )}
           <section className="ci-car">
             <VehiclePlate plate={v.plate} city={v.plate_city} kind={v.plate_kind} />
             <div className="ci-car__who"><b>{[v.make, v.model].filter(Boolean).join(' ')}</b><small>{v.year}{v.color && <><i style={{ background: carColorHex(v.color) }} aria-hidden="true" />{v.color}</>}</small></div>

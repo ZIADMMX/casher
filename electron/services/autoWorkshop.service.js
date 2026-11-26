@@ -93,10 +93,13 @@ function updateVehicle(id, data = {}) {
 
 const searchVehicles = (q) => repo.searchVehicles(String(q || '').trim());
 
+// Finished jobs whose warranty has not run out: the front desk must see them before opening a new order for the car.
+const getActiveWarranties = (vehicleId) => repo.getActiveWarranties(posInt(vehicleId, 'السيارة'), todayIso());
+
 function getVehicleHistory(id) {
   const vehicle = repo.getVehicle(posInt(id, 'السيارة'));
   if (!vehicle) throw new Error('السيارة غير موجودة');
-  return { vehicle, orders: repo.listOrders({ vehicleId: vehicle.id }), reminders: repo.getReminders(vehicle.id) };
+  return { vehicle, orders: repo.listOrders({ vehicleId: vehicle.id }), reminders: repo.getReminders(vehicle.id), warranties: getActiveWarranties(vehicle.id) };
 }
 
 function openOrder(data = {}) {
@@ -182,6 +185,14 @@ function removeLine(lineId) {
   requireEditable(line.work_order_id);
   requireNotOnOpenPartsOrder(line);
   repo.deleteLine(line.id);
+  return getOrder(line.work_order_id);
+}
+
+function setLinePrice(lineId, price) {
+  const line = repo.getLine(posInt(lineId, 'البند'));
+  if (!line) throw new Error('البند غير موجود');
+  requireEditable(line.work_order_id);
+  repo.setLinePrice(line.id, money(price, 'السعر'));
   return getOrder(line.work_order_id);
 }
 
@@ -285,17 +296,37 @@ function isAdmin() {
   try { auth.requireAdmin(); return true; } catch { return false; }
 }
 
-// A result that carries order lines loses their cost for anyone who may not see profit.
+// The owner, or someone the owner gave the purchasing right: they see costs, suppliers' prices and profit.
+function canSeeCost() {
+  if (isAdmin()) return true;
+  try { return Boolean(auth.hasGrantedPermission && auth.hasGrantedPermission('purchases.manage')); } catch { return false; }
+}
+
+function requireCostAccess() {
+  if (!canSeeCost()) throw new Error('أسعار الشراء والموردين متاحة للمالك أو لمن عنده صلاحية المشتريات');
+}
+
+// Whatever the result carries (an order, a car's whole history, a customer's file), cost fields never reach
+// someone who may not see them: line costs, purchase prices and the "last supplier cost" suggestions.
+const COST_KEYS = new Set(['unit_cost', 'purchase_price', 'cost_price', 'last']);
 function stripCosts(value) {
-  if (!value || isAdmin()) return value;
-  const strip = (o) => (o && Array.isArray(o.lines) ? { ...o, lines: o.lines.map((l) => { const copy = { ...l }; delete copy.unit_cost; return copy; }) } : o);
-  return value.order ? { ...value, order: strip(value.order) } : strip(value);
+  if (!value || canSeeCost()) return value;
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === 'object') {
+      const out = {};
+      for (const [key, inner] of Object.entries(node)) if (!COST_KEYS.has(key)) out[key] = walk(inner);
+      return out;
+    }
+    return node;
+  };
+  return walk(value);
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
 function getOrderProfit(orderId) {
-  if (!isAdmin()) return { hidden: true };
+  if (!canSeeCost()) return { hidden: true };
   const order = getOrder(orderId);
   const hourly = Number(SettingsRepository.get('workshop_labor_cost_per_hour')) || 0;
   const target = Number(SettingsRepository.get('workshop_target_margin')) || 15;
@@ -471,6 +502,7 @@ function getVehicleProfile(id) {
     orders,
     spent: Math.round(orders.filter((o) => o.status === 'delivered').reduce((s, o) => s + o.total, 0) * 100) / 100,
     readings,
+    warranties: getActiveWarranties(vehicle.id),
     odometerStats: {
       sinceService: lastOrder ? Math.max(0, vehicle.odometer - lastOrder.odometer_in) : null,
       monthlyAvg: readings.length > 1 ? Math.round((last.km - first.km) / months) : null,
@@ -515,7 +547,7 @@ function getCustomerProfile(customerId) {
 // Live duplicate check for the new-vehicle form. Returns just enough to tell the user whose car it is.
 function findVehicleByPlate(plate) {
   const v = repo.getVehicleByPlate(normalizePlate(plate));
-  return v ? { id: v.id, plate: v.plate, make: v.make, model: v.model, year: v.year, customer_name: v.customer_name, is_active: v.is_active } : null;
+  return v ? { id: v.id, plate: v.plate, make: v.make, model: v.model, year: v.year, customer_name: v.customer_name, is_active: v.is_active, warranties: getActiveWarranties(v.id) } : null;
 }
 
 // ---- check-in ("استلام مركبة") ----
@@ -622,7 +654,32 @@ function checkWorkshopAlerts() {
   }
 }
 
+// The workshop's own price list of common jobs (empty until the owner builds it): no invented prices.
+const LABOR_PRESETS_KEY = 'workshop_labor_presets';
+function getLaborPresets() {
+  try {
+    const list = JSON.parse(SettingsRepository.get(LABOR_PRESETS_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((p) => p && typeof p.description === 'string') : [];
+  } catch { return []; }
+}
+
+function saveLaborPresets(list) {
+  auth.requireAdmin();
+  if (!Array.isArray(list) || list.length > 40) throw new Error('قائمة الخدمات غير صالحة');
+  const seen = new Set();
+  const clean = list.map((p) => {
+    const description = text(p?.description, 120);
+    if (!description) throw new Error('اسم الخدمة مطلوب');
+    if (seen.has(description.toLowerCase())) throw new Error('الخدمة دي موجودة بالفعل في القائمة');
+    seen.add(description.toLowerCase());
+    return { description, price: money(p?.price, 'السعر'), hours: p?.hours == null || p.hours === '' ? 1 : Number(p.hours) > 0 && Number(p.hours) <= 100 ? Number(p.hours) : (() => { throw new Error('الساعات غير صالحة'); })() };
+  });
+  SettingsRepository.set(LABOR_PRESETS_KEY, JSON.stringify(clean));
+  return clean;
+}
+
 module.exports = {
+  getLaborPresets, saveLaborPresets, setLinePrice, getActiveWarranties, requireCostAccess, canSeeCost,
   checkWorkshopAlerts,
   getWorkOrderBoard,
   checkInVehicle, getCheckIn,

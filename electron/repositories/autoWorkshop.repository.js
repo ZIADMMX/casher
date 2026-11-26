@@ -155,6 +155,13 @@ const getLines = (orderId) => db.prepare(`
   WHERE l.work_order_id = ? ORDER BY l.id`).all(orderId);
 
 const setLineQuantity = (id, quantity) => db.prepare('UPDATE work_order_lines SET quantity = ? WHERE id = ?').run(quantity, id);
+const setLinePrice = (id, price) => db.prepare('UPDATE work_order_lines SET unit_price = ? WHERE id = ?').run(price, id);
+
+const getActiveWarranties = (vehicleId, today) => db.prepare(`
+  SELECT id, order_number, warranty_until, sale_id FROM work_orders
+  WHERE vehicle_id = ? AND status = 'delivered' AND warranty_until IS NOT NULL AND warranty_until >= ?
+  ORDER BY warranty_until DESC`).all(vehicleId, today);
+
 
 const getLine = (id) => db.prepare('SELECT * FROM work_order_lines WHERE id = ?').get(id) || null;
 
@@ -273,7 +280,7 @@ module.exports = {
   getVehicle, getVehicleByPlate, searchVehicles, insertVehicle, updateVehicle, raiseOdometer, customerExists,
   getOrder, listOrders, insertOrder, updateOrderFields, setStatus, markBilled,
   insertEvent, listEvents, insertPhoto, listPhotos, countPhotos, deletePhoto, setLineDone, setTrackingToken, clearTrackingToken, setTrackingHash, listTrackedOrders, getVehicleDueReminder,
-  getLines, getLine, insertLine, deleteLine, setLineQuantity,
+  getLines, getLine, insertLine, deleteLine, setLineQuantity, setLinePrice, getActiveWarranties,
   getCustomer, listVehiclesOfCustomer, listOrderIdsOfCustomer, getSaleBrief, laborVariantId, lastSupply, setVariantCost, setOpenLinesCost, getPartsOrder, getPartsOrderItems, insertPartsOrder, setPartsOrderStatus, unlinkPartsOrder, getVariantForLine,
   insertReminder, completeReminder, getReminders, getDueReminders,
   listActiveVehiclesWithOwner, getLastDoneReminder, getOpenReminder, bookReminder, reminderMonthCounts, getFirstReading,

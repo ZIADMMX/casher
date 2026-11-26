@@ -8,6 +8,8 @@ import MacSheet from './MacSheet.jsx';
 import CustomerTrackingCard from './CustomerTrackingCard.jsx';
 import { getAllSuppliersWithStats } from '../../api/purchases.js';
 import { openWhatsapp } from '../../utils/whatsapp.js';
+import * as salesApi from '../../api/sales.js';
+import * as printingApi from '../../api/printing.js';
 import INTAKE from '../../../shared/vehicleIntake.json';
 import '../../styles/workOrderDetail.css';
 
@@ -19,8 +21,6 @@ const STEPS = [
 const TONE = { received: 'blue', diagnosing: 'amber', awaiting_approval: 'blue', in_progress: 'amber', ready: 'green', delivered: 'green', cancelled: 'mute' };
 const START = ['in_progress', 'بدء التنفيذ'];
 const CTA = { received: START, diagnosing: START, awaiting_approval: START, in_progress: ['ready', 'تجهيز للتسليم'], ready: ['in_progress', 'رجوع للتنفيذ'] };
-// shortcut: fixed starter list of common jobs; move it to a settings table when workshops want their own price list.
-const PRESETS = [['تغيير زيت وفلتر', 250], ['فحص وتغيير تيل الفرامل', 450], ['ضبط زوايا العجل', 300], ['فحص كمبيوتر شامل', 200], ['غسيل وتنظيف محرك', 150]];
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const when = (iso) => {
@@ -47,6 +47,7 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
   const [laborOpen, setLaborOpen] = useState(true);
   const [profit, setProfit] = useState(null);
   const [sheet, setSheet] = useState(null); // 'order' | 'collect' | { po: id }
+  const [presets, setPresets] = useState([]); // the workshop's own price list of common jobs
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +56,7 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
     } catch (err) { setError(err.message || 'تعذر تحميل أمر الشغل'); }
   }, [orderId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { workshopApi.getLaborPresets().then((list) => setPresets(Array.isArray(list) ? list : [])).catch(() => setPresets([])); }, []);
   useEffect(() => { getAllProductsWithVariants().then((p) => setProducts(Array.isArray(p) ? p : [])).catch(() => setProducts([])); }, []);
 
   // Runs one change, then reloads. The server stays the judge of what is allowed.
@@ -83,11 +85,17 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
   const step = STEPS.findIndex(([k]) => k === order.status);
   const fuel = intake ? INTAKE.fuel[intake.fuel_level] : null;
   const addPart = ({ v }) => { setPartQuery(''); act(() => workshopApi.addWorkOrderLine(order.id, { kind: 'part', variant_id: v.id, quantity: 1 })); };
+  const isOwner = Boolean(profit && !profit.hidden); // the owner (or purchasing right) sees costs, price lists and purchase orders
   const addLabor = (description, price, hours = 1) => { setMenu(false); setCustom(null); act(() => workshopApi.addWorkOrderLine(order.id, { kind: 'labor', description, quantity: hours, unit_price: price })); };
-  const submitCustom = (e) => {
+  const savePresets = async (list) => { try { setPresets(await workshopApi.saveLaborPresets(list)); } catch (err) { notify?.(err.message || 'تعذر حفظ قائمة الخدمات', 'danger'); } };
+  const submitCustom = async (e) => {
     e.preventDefault();
     if (!custom.description.trim()) return;
-    addLabor(custom.description.trim(), Number(custom.price) || 0, Number(custom.hours) || 1);
+    const description = custom.description.trim();
+    if (custom.save && isOwner && !presets.some((p) => p.description.toLowerCase() === description.toLowerCase())) {
+      await savePresets([...presets, { description, price: Number(custom.price) || 0, hours: Number(custom.hours) || 1 }]);
+    }
+    addLabor(description, Number(custom.price) || 0, Number(custom.hours) || 1);
   };
   const waiting = order.pending_parts_order;
   const missing = parts.filter((l) => stock(l).tone === 'bad').length;
@@ -117,6 +125,11 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
               <option value="">غير مُسند</option>
               {[...new Set([order.mechanic, ...mechanics].filter(Boolean))].map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
+          </label>
+          <label className="wod-mech"><span>الضمان (يوم)</span>
+            <input type="number" min="0" max="3650" step="1" defaultValue={order.warranty_days || 0} key={`w${order.warranty_days || 0}`} disabled={!open || busy} aria-label="مدة الضمان بالأيام"
+              onBlur={(e) => { const days = Math.max(0, Math.trunc(Number(e.target.value) || 0)); if (days !== Number(order.warranty_days || 0)) act(() => workshopApi.updateWorkOrder(order.id, { warranty_days: days })); }} />
+            {order.warranty_until && <small>الضمان لحد {new Date(`${order.warranty_until}T00:00:00`).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })}</small>}
           </label>
           <button type="button" className="wk-btn" onClick={() => workshopApi.printVehicleCheckIn(order.id).catch((err) => notify?.(err.message || 'تعذرت الطباعة', 'danger'))}><LineIcon name="printer" size={18} /> طباعة أمر الشغل</button>
         </div>
@@ -149,8 +162,14 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
                   <button type="button" className="wk-btn" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><LineIcon name="plus" size={18} /> إضافة خدمة <LineIcon name="chevronDown" size={16} /></button>
                   {menu && (
                     <div className="wod-menu" role="menu">
-                      <small>خدمات جاهزة</small>
-                      {PRESETS.map(([name, price]) => <button key={name} type="button" role="menuitem" onClick={() => addLabor(name, price)}><span>{name}</span><em>{fmt(price)} ج.م</em></button>)}
+                      {presets.length > 0 && <small>خدماتنا</small>}
+                      {presets.map((p) => (
+                        <span key={p.description} className="wod-preset">
+                          <button type="button" role="menuitem" onClick={() => addLabor(p.description, p.price, p.hours || 1)}><span>{p.description}</span><em>{fmt(p.price)} ج.م</em></button>
+                          {isOwner && <button type="button" aria-label={`إزالة ${p.description} من القائمة`} onClick={() => savePresets(presets.filter((x) => x.description !== p.description))}>×</button>}
+                        </span>
+                      ))}
+                      {presets.length === 0 && <small>{isOwner ? 'اعمل خدمة مخصصة واحفظها هنا عشان تتكرر' : 'مفيش خدمات محفوظة'}</small>}
                       <hr />
                       <button type="button" role="menuitem" className="is-accent" onClick={() => { setMenu(false); setCustom({ description: '', hours: '1', price: '' }); }}><LineIcon name="plus" size={16} /> خدمة مخصصة</button>
                     </div>
@@ -163,6 +182,7 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
                 <input autoFocus required maxLength={200} placeholder="وصف الخدمة" aria-label="وصف الخدمة" value={custom.description} onChange={(e) => setCustom({ ...custom, description: e.target.value })} />
                 <input type="number" min="0.25" step="0.25" required aria-label="الساعات" value={custom.hours} onChange={(e) => setCustom({ ...custom, hours: e.target.value })} />
                 <input type="number" min="0" step="any" required placeholder="السعر" aria-label="السعر" value={custom.price} onChange={(e) => setCustom({ ...custom, price: e.target.value })} />
+                {isOwner && <label className="wod-save-preset"><input type="checkbox" checked={Boolean(custom.save)} onChange={(e) => setCustom({ ...custom, save: e.target.checked })} /> احفظها في خدماتنا</label>}
                 <button type="submit" className="wk-btn is-primary" disabled={busy}>إضافة</button>
                 <button type="button" className="wk-btn" onClick={() => setCustom(null)}>إلغاء</button>
               </form>
@@ -198,14 +218,14 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
                 <span aria-hidden="true"><LineIcon name="box" size={22} /></span>
                 <div><b>{missing === 1 ? 'قطعة غير متوفرة في المخزون' : missing === 2 ? 'قطعتان غير متوفرتين في المخزون' : `${missing} قطع غير متوفرة في المخزون`}</b>
                   <p>ينقص {parts.filter((l) => stock(l).tone === 'bad').map((l) => `${fmt(l.quantity - Number(l.stock_quantity))} من ${l.description}`).join(' و')} لإتمام العمل.</p></div>
-                <button type="button" className="wk-btn is-primary" onClick={() => setSheet('order')}><LineIcon name="file" size={16} /> إنشاء أمر شراء</button>
+                {isOwner && <button type="button" className="wk-btn is-primary" onClick={() => setSheet('order')}><LineIcon name="file" size={16} /> إنشاء أمر شراء</button>}
               </div>
             )}
             {waiting && (
               <div className="wod-wait" role="status">
                 <span aria-hidden="true"><LineIcon name="box" size={22} /></span>
                 <div><b>بانتظار توريد القطع</b><p>أمر الشراء {waiting.po_number}{waiting.expected_date ? ` · التوريد المتوقع ${new Date(waiting.expected_date).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}` : ''}</p></div>
-                <button type="button" className="wk-btn" onClick={() => setSheet({ po: waiting.id })}><LineIcon name="file" size={16} /> عرض أمر الشراء</button>
+                {isOwner && <button type="button" className="wk-btn" onClick={() => setSheet({ po: waiting.id })}><LineIcon name="file" size={16} /> عرض أمر الشراء</button>}
               </div>
             )}
             <div className="wod-table" role="table">
@@ -221,7 +241,7 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
                       <b>{fmt(l.quantity)}</b>
                       <button type="button" disabled={!open || busy} aria-label="زيادة الكمية" onClick={() => act(() => workshopApi.setWorkOrderLineQuantity(l.id, l.quantity + 1))}><LineIcon name="plus" size={14} /></button>
                     </span>
-                    <span>{fmt(l.unit_price)}</span>
+                    <span>{open ? <input className="wod-price" type="number" min="0" step="any" defaultValue={l.unit_price} key={`p${l.id}-${l.unit_price}`} disabled={busy} aria-label={`سعر ${l.description}`} onBlur={(e) => { const price = Number(e.target.value); if (Number.isFinite(price) && price >= 0 && price !== Number(l.unit_price)) act(() => workshopApi.setWorkOrderLinePrice(l.id, price)); }} /> : fmt(l.unit_price)}</span>
                     <span className={`wod-stock is-${s.tone}`}>{s.icon ? <LineIcon name={s.icon} size={14} /> : <i aria-hidden="true" />}{s.text}</span>
                     <b>{fmt(l.line_total)}</b>
                     {open ? <button type="button" className="wod-del" disabled={busy} onClick={() => act(() => workshopApi.removeWorkOrderLine(l.id))} aria-label={`حذف ${l.description}`}><LineIcon name="trash" size={18} /></button> : <span />}
@@ -258,6 +278,7 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
           {missing > 0 && open && !waiting && <p className="wod-warn" role="alert"><LineIcon name="alert" size={16} /> {missing === 1 ? 'صنف واحد ناقص' : missing === 2 ? 'صنفان ناقصان' : `${missing} أصناف ناقصة`} في المخزون. يمكنك المتابعة، لكن لن يتم التحصيل قبل توفر الكميات.</p>}
           <div className="wod-actions">
             <button type="button" className="wk-btn" onClick={() => workshopApi.printVehicleCheckIn(order.id).catch((err) => notify?.(err.message || 'تعذرت الطباعة', 'danger'))}><LineIcon name="printer" size={18} /> طباعة</button>
+            <button type="button" className="wk-btn" disabled={order.lines.length === 0} onClick={() => workshopApi.printWorkOrderEstimate(order.id).catch((err) => notify?.(err.message || 'تعذرت الطباعة', 'danger'))}><LineIcon name="file" size={18} /> عرض سعر</button>
             {order.customer_phone && <button type="button" className="wk-btn" onClick={() => openWhatsapp(order.customer_phone)}><LineIcon name="message" size={18} /> إبلاغ العميل</button>}
           </div>
         </aside>
@@ -266,7 +287,7 @@ export default function WorkOrderDetail({ orderId, mechanics = [], onBack, onCha
         </div>
       </div>
       {sheet === 'order' && <OrderPartsSheet order={order} onClose={() => setSheet(null)} onDone={(po) => { setSheet(null); notify?.(`تم إنشاء أمر الشراء ${po.po_number} للمورد ${po.supplier_name}`); load(); onChanged?.(); }} />}
-      {sheet === 'collect' && <CollectSheet order={order} onClose={() => setSheet(null)} onDone={() => { setSheet(null); notify?.('تم التحصيل وتسليم المركبة'); load(); onChanged?.(); }} />}
+      {sheet === 'collect' && <CollectSheet order={order} onClose={() => setSheet(null)} onDone={(note) => { setSheet(null); notify?.(note || 'تم التحصيل وتسليم المركبة', note ? 'danger' : undefined); load(); onChanged?.(); }} />}
       {sheet === 'cost' && profit && !profit.hidden && <CostSheet missing={profit.missing} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); notify?.('تم حفظ سعر التكلفة'); load(); onChanged?.(); }} />}
       {sheet?.po && <PartsOrderSheet id={sheet.po} onClose={() => setSheet(null)} onChanged={(msg) => { setSheet(null); notify?.(msg); load(); onChanged?.(); }} />}
     </div>
@@ -351,15 +372,27 @@ function CostSheet({ missing, onClose, onSaved }) {
   );
 }
 
-const METHODS = [['cash', 'نقدًا'], ['card', 'بطاقة']];
+const METHODS = [['cash', 'نقدًا'], ['card', 'بطاقة'], ['credit', 'آجل (حساب العميل)']];
 
 function CollectSheet({ order, onClose, onDone }) {
   const [method, setMethod] = useState('cash');
+  const [dueDate, setDueDate] = useState('');
+  const [printInvoice, setPrintInvoice] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function pay() {
+    if (method === 'credit' && !dueDate) { setError('اكتب تاريخ استحقاق الآجل'); return; }
     setBusy(true);
-    try { await workshopApi.collectWorkOrder(order.id, { paymentMethod: method }); onDone(); } catch (err) { setError(err.message || 'تعذر التحصيل'); setBusy(false); }
+    try {
+      const result = await workshopApi.collectWorkOrder(order.id, method === 'credit'
+        ? { paymentMethod: method, customerName: order.customer_name, dueDate }
+        : { paymentMethod: method });
+      let note = '';
+      if (printInvoice && result?.saleId) {
+        try { await printingApi.printReceipt(await salesApi.getSaleById(result.saleId)); } catch (err) { note = `اتحصّل، بس الطباعة فشلت: ${err.message || ''}`; }
+      }
+      onDone(note);
+    } catch (err) { setError(err.message || 'تعذر التحصيل'); setBusy(false); }
   }
   return (
     <MacSheet title="تسليم وتحصيل" subtitle={`${order.order_number} · ${order.customer_name}`} onClose={onClose}>
@@ -368,6 +401,10 @@ function CollectSheet({ order, onClose, onDone }) {
         <div className="wod-methods" role="radiogroup" aria-label="طريقة التحصيل">
           {METHODS.map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={method === k} className={method === k ? 'is-on' : ''} onClick={() => setMethod(k)}>{label}</button>)}
         </div>
+        {method === 'credit' && (
+          <label className="wk-field"><span>تاريخ الاستحقاق</span><input type="date" required value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
+        )}
+        <label className="wod-save-preset"><input type="checkbox" checked={printInvoice} onChange={(e) => setPrintInvoice(e.target.checked)} /> اطبع الفاتورة للعميل</label>
         <p className="wod-hint">بيتسجّل البيع في الوردية المفتوحة، وبتتخصم القطع من المخزون، والأمر بيتقفل كـ«تم التسليم».</p>
         {error && <p className="wk-error" role="alert">{error}</p>}
         <footer><button type="button" className="wk-btn" onClick={onClose}>إلغاء</button><button type="button" className="wk-btn is-primary" disabled={busy} onClick={pay}>{busy ? '...' : 'تأكيد التحصيل والتسليم'}</button></footer>

@@ -11,11 +11,15 @@ function registerAutoWorkshopHandlers() {
   safeHandle('enterprise:updateVehicle', (event, payload) => workshop.updateVehicle(payload?.id, payload?.data));
   safeHandle('enterprise:receiveVehicle', (event, data) => {
     const session = authService.requireAuth();
-    return workshop.checkInVehicle(data, session.fullName || session.username);
+    return workshop.stripCosts(workshop.checkInVehicle(data, session.fullName || session.username));
   });
-  safeHandle('enterprise:getVehicleCheckIn', (event, orderId) => workshop.getCheckIn(orderId));
+  safeHandle('enterprise:getVehicleCheckIn', (event, orderId) => workshop.stripCosts(workshop.getCheckIn(orderId)));
   safeHandle('enterprise:printVehicleCheckIn', (event, orderId) => {
     const html = require('../services/vehicleIntakeReceipt.service').getReceiptHtml(orderId);
+    return require('../services/print.service').printHtml(html, { silent: false });
+  });
+  safeHandle('enterprise:printWorkOrderEstimate', (event, orderId) => {
+    const html = require('../services/workOrderEstimate.service').getEstimateHtml(orderId);
     return require('../services/print.service').printHtml(html, { silent: false });
   });
   // Customer car tracking (public page + in-app preview)
@@ -33,11 +37,11 @@ function registerAutoWorkshopHandlers() {
   safeHandle('enterprise:removeWorkOrderPhoto', (event, id) => tracking.removePhoto(id));
   safeHandle('enterprise:setWorkOrderLineDone', (event, payload) => tracking.setLineDone(payload?.lineId, payload?.done));
   safeHandle('enterprise:findVehicleByPlate', (event, plate) => workshop.findVehicleByPlate(plate));
-  safeHandle('enterprise:getCustomerWorkshopProfile', (event, id) => workshop.getCustomerProfile(id));
-  safeHandle('enterprise:getVehicleProfile', (event, id) => workshop.getVehicleProfile(id));
+  safeHandle('enterprise:getCustomerWorkshopProfile', (event, id) => workshop.stripCosts(workshop.getCustomerProfile(id)));
+  safeHandle('enterprise:getVehicleProfile', (event, id) => workshop.stripCosts(workshop.getVehicleProfile(id)));
   safeHandle('enterprise:addOdometerReading', (event, payload) => workshop.addOdometerReading(payload?.vehicleId, payload?.data));
   safeHandle('enterprise:markReminderSent', (event, id) => workshop.markReminderSent(id));
-  safeHandle('enterprise:getVehicleHistory', (event, id) => workshop.getVehicleHistory(id));
+  safeHandle('enterprise:getVehicleHistory', (event, id) => workshop.stripCosts(workshop.getVehicleHistory(id)));
   safeHandle('enterprise:getWorkOrderBoard', (event, filters) => workshop.getWorkOrderBoard(filters || {}));
   safeHandle('enterprise:getWorkOrders', (event, filters) => workshop.listOrders(filters || {}));
   safeHandle('enterprise:getWorkOrder', (event, id) => workshop.stripCosts(workshop.getOrder(id)));
@@ -45,16 +49,19 @@ function registerAutoWorkshopHandlers() {
   safeHandle('enterprise:updateWorkOrder', (event, payload) => workshop.stripCosts(workshop.updateOrder(payload?.id, payload?.data)));
   safeHandle('enterprise:addWorkOrderLine', (event, payload) => workshop.stripCosts(workshop.addLine(payload?.orderId, payload?.data)));
   safeHandle('enterprise:removeWorkOrderLine', (event, lineId) => workshop.stripCosts(workshop.removeLine(lineId)));
+  safeHandle('enterprise:setWorkOrderLinePrice', (event, payload) => workshop.stripCosts(workshop.setLinePrice(payload?.lineId, payload?.price)));
+  safeHandle('enterprise:getLaborPresets', () => workshop.getLaborPresets());
+  safeHandle('enterprise:saveLaborPresets', (event, list) => workshop.saveLaborPresets(list));
   safeHandle('enterprise:setWorkOrderLineQuantity', (event, payload) => workshop.stripCosts(workshop.setLineQuantity(payload?.lineId, payload?.quantity)));
-  safeHandle('enterprise:orderMissingParts', (event, payload) => workshop.orderMissingParts(payload?.orderId, payload?.data));
+  safeHandle('enterprise:orderMissingParts', (event, payload) => { workshop.requireCostAccess(); return workshop.orderMissingParts(payload?.orderId, payload?.data); });
   safeHandle('enterprise:collectWorkOrder', (event, payload) => require('../services/sales.service').createSale({
     workOrderId: payload?.orderId, paymentMethod: payload?.paymentMethod, discount: payload?.discount || 0,
     customerName: payload?.customerName, dueDate: payload?.dueDate,
   }));
-  safeHandle('enterprise:getPartsOrderDraft', (event, orderId) => workshop.getPartsOrderDraft(orderId));
-  safeHandle('enterprise:getPartsOrder', (event, id) => workshop.getPartsOrder(id));
-  safeHandle('enterprise:receivePartsOrder', (event, id) => workshop.receivePartsOrder(id));
-  safeHandle('enterprise:cancelPartsOrder', (event, id) => workshop.cancelPartsOrder(id));
+  safeHandle('enterprise:getPartsOrderDraft', (event, orderId) => { workshop.requireCostAccess(); return workshop.getPartsOrderDraft(orderId); });
+  safeHandle('enterprise:getPartsOrder', (event, id) => { workshop.requireCostAccess(); return workshop.getPartsOrder(id); });
+  safeHandle('enterprise:receivePartsOrder', (event, id) => { workshop.requireCostAccess(); return workshop.receivePartsOrder(id); });
+  safeHandle('enterprise:cancelPartsOrder', (event, id) => { workshop.requireCostAccess(); return workshop.cancelPartsOrder(id); });
   safeHandle('enterprise:setWorkOrderStatus', (event, payload) => workshop.stripCosts(workshop.setStatus(payload?.id, payload?.status)));
   safeHandle('enterprise:getOrderProfit', (event, orderId) => workshop.getOrderProfit(orderId));
   safeHandle('enterprise:setPartCost', (event, payload) => workshop.setPartCost(payload?.variantId, payload?.cost));

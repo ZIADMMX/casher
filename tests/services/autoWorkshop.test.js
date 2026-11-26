@@ -452,3 +452,94 @@ describe('إشعارات الورشة', () => {
     expect(rows('service_due')[0].link_page).toBe('vehicles');
   });
 });
+
+describe('ورشة جاهزة للإنتاج: ضمان، أسعار الخدمات، تسريب التكلفة', () => {
+  const asCashier = () => auth.requireAdmin.mockImplementation(() => { throw new Error('admin only'); });
+  const asOwner = () => auth.requireAdmin.mockImplementation(() => ({ id: null }));
+  afterEach(asOwner);
+
+  const deliver = (days) => {
+    const o = open({ warranty_days: days });
+    svc.addLine(o.id, { kind: 'part', variant_id: variantId, quantity: 1 });
+    svc.setStatus(o.id, 'in_progress'); svc.setStatus(o.id, 'ready');
+    const saleId = Number(db.prepare("INSERT INTO sales (total_amount, payment_method) VALUES (100, 'cash')").run().lastInsertRowid);
+    svc.settleOrder(o.id, saleId);
+    return o;
+  };
+
+  test('الضمان: العربية تحت ضمان لحد التاريخ، وبعده لا', () => {
+    const o = deliver(30);
+    const [w] = svc.getActiveWarranties(vehicle.id);
+    expect(w).toMatchObject({ order_number: o.order_number });
+    expect(svc.findVehicleByPlate(vehicle.plate).warranties).toHaveLength(1);
+    expect(svc.getVehicleProfile(vehicle.id).warranties).toHaveLength(1);
+    db.prepare("UPDATE work_orders SET warranty_until = '2000-01-01' WHERE id = ?").run(o.id);
+    expect(svc.getActiveWarranties(vehicle.id)).toEqual([]);
+    const none = deliver(0);
+    expect(svc.getOrder(none.id).warranty_until).toBeNull();
+  });
+
+  test('الضمان بيتعدّل والأمر مفتوح بس', () => {
+    const o = open();
+    expect(svc.updateOrder(o.id, { warranty_days: 90 }).warranty_days).toBe(90);
+    expect(() => svc.updateOrder(o.id, { warranty_days: -1 })).toThrow('مدة الضمان');
+  });
+
+  test('قائمة خدمات الورشة فاضية في الأول، والمالك بس يحفظها، والمكرر بيترفض', () => {
+    expect(svc.getLaborPresets()).toEqual([]);
+    const saved = svc.saveLaborPresets([{ description: 'تغيير زيت', price: 250, hours: 1 }, { description: 'ضبط زوايا', price: 300 }]);
+    expect(saved).toEqual([{ description: 'تغيير زيت', price: 250, hours: 1 }, { description: 'ضبط زوايا', price: 300, hours: 1 }]);
+    expect(svc.getLaborPresets()).toHaveLength(2);
+    expect(() => svc.saveLaborPresets([{ description: 'أ', price: 1 }, { description: 'أ', price: 2 }])).toThrow('موجودة');
+    expect(() => svc.saveLaborPresets([{ description: '', price: 1 }])).toThrow('مطلوب');
+    expect(() => svc.saveLaborPresets([{ description: 'ب', price: -5 }])).toThrow('السعر');
+    asCashier();
+    expect(() => svc.saveLaborPresets([])).toThrow();
+    asOwner();
+    svc.saveLaborPresets([]);
+  });
+
+  test('سعر البند بيتعدّل والأمر مفتوح بس', () => {
+    const o = open();
+    const { id: lineId } = svc.addLine(o.id, { kind: 'part', variant_id: variantId, quantity: 2 });
+    expect(svc.setLinePrice(lineId, 130).total).toBe(260);
+    expect(() => svc.setLinePrice(lineId, -1)).toThrow('السعر');
+    svc.setStatus(o.id, 'in_progress'); svc.setStatus(o.id, 'ready');
+    expect(svc.setLinePrice(lineId, 120).total).toBe(240); // ready is still open until it is billed
+    svc.setStatus(o.id, 'cancelled');
+    expect(() => svc.setLinePrice(lineId, 1)).toThrow('مقفول');
+  });
+
+  test('التكلفة ما بتوصلش لغير المالك في أي رد: ملف العربية، العميل، السجل، أمر الشراء', () => {
+    const o = open();
+    svc.addLine(o.id, { kind: 'part', variant_id: variantId, quantity: 1 });
+    const json = (x) => JSON.stringify(x);
+    asOwner();
+    expect(json(svc.getVehicleProfile(vehicle.id))).toContain('unit_cost');
+    asCashier();
+    expect(json(svc.stripCosts(svc.getVehicleProfile(vehicle.id)))).not.toContain('unit_cost');
+    expect(json(svc.stripCosts(svc.getVehicleHistory(vehicle.id)))).not.toContain('unit_cost');
+    expect(json(svc.stripCosts(svc.getCustomerProfile(customerId)))).not.toContain('unit_cost');
+    expect(json(svc.stripCosts(svc.getPartsOrderDraft(o.id)))).not.toMatch(/unit_cost|"last"/);
+    expect(() => svc.requireCostAccess()).toThrow('المشتريات');
+    expect(svc.getOrderProfit(o.id)).toEqual({ hidden: true });
+    asOwner();
+    expect(() => svc.requireCostAccess()).not.toThrow();
+  });
+});
+
+describe('طباعة عرض السعر', () => {
+  test('بيطلع فيه البنود بأسعارها والإجمالي والضمان، ومفيهوش تكلفة، والنص متهرّب', () => {
+    const { getEstimateHtml } = require('../../electron/services/workOrderEstimate.service');
+    const o = open({ warranty_days: 45 });
+    svc.addLine(o.id, { kind: 'part', variant_id: variantId, quantity: 2 });
+    svc.addLine(o.id, { kind: 'labor', description: '<b>زيت</b> & فلتر', quantity: 1, unit_price: 80 });
+    const html = getEstimateHtml(o.id);
+    expect(html).toContain('عرض سعر');
+    expect(html).toContain('&lt;b&gt;زيت&lt;/b&gt; &amp; فلتر');
+    expect(html).toContain('280.00'); // 2 x 100 part + 80 labor
+    expect(html).toContain('ضمان الإصلاح: 45 يوم');
+    expect(html).not.toMatch(/60\.00/); // the part's cost price (60) never appears
+    expect(html).toContain('موافقة العميل');
+  });
+});
