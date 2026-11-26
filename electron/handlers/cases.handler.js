@@ -3,6 +3,7 @@ const casesService = require('../services/cases.service');
 const authService = require('../services/auth.service');
 const { dialog, BrowserWindow } = require('electron');
 const path = require('node:path');
+const pickedFiles = require('../security/pickedFiles');
 const {
   positiveIdSchema,
   createCustomerPowerOfAttorneySchema,
@@ -211,19 +212,32 @@ function registerCasesHandlers() {
       : await dialog.showOpenDialog(options);
     if (result.canceled || result.filePaths.length === 0) return { canceled: true };
     const selectedPath = result.filePaths[0];
+    pickedFiles.remember(selectedPath);
     return { canceled: false, source_path: selectedPath, file_name: path.basename(selectedPath) };
   });
 
+  // Only a file the user picked in the dialog can be archived (a page cannot name any path on the disk).
+  // A save that fails (a missing title, say) gives the pick back so the user can fix the form and press save again.
+  const withPickedSource = (data, save) => {
+    if (data?.source_path && !pickedFiles.consume(data.source_path)) throw new Error('اختر الملف من نافذة الاختيار مرة تانية');
+    try {
+      return save();
+    } catch (error) {
+      if (data?.source_path) pickedFiles.remember(data.source_path);
+      throw error;
+    }
+  };
+
   safeHandle('cases:createDocument', (event, data) => {
-    return casesService.createDocument({ ...(data || {}), uploaded_by: authService.getCurrentSession()?.id || null });
+    return withPickedSource(data, () => casesService.createDocument({ ...(data || {}), uploaded_by: authService.getCurrentSession()?.id || null }));
   });
 
   safeHandle('cases:updateDocument', (event, payload) => {
     const { id, data } = payload || {};
-    return casesService.updateDocument(id, {
+    return withPickedSource(data, () => casesService.updateDocument(id, {
       ...(data || {}),
       uploaded_by: authService.getCurrentSession()?.id || null,
-    });
+    }));
   });
 
   safeHandle('cases:deleteDocument', (event, id) => {

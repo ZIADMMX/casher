@@ -77,6 +77,46 @@ describe('LegalIntelligenceEngine', () => {
       expect(adjusted.getDay()).toBe(0); // Sunday
     });
 
+    it('uses the case type keys the app stores: criminal is the short 10-day period, a partial court is the normal 40', () => {
+      expect(engine.getStatutoryLimitDays('criminal')).toBe(10);
+      expect(engine.getStatutoryLimitDays('جنائي وجنح')).toBe(10);
+      expect(engine.getStatutoryLimitDays('civil')).toBe(40);
+      expect(engine.getStatutoryLimitDays('commercial')).toBe(40);
+      expect(engine.getStatutoryLimitDays('labor')).toBe(40);
+      expect(engine.getStatutoryLimitDays('family')).toBe(40);
+      expect(engine.getStatutoryLimitDays('محكمة جزئية')).toBe(40);
+    });
+
+    it('counts calendar days from the day after the verdict and keeps the safe date when it lands on a weekend', () => {
+      // 2026-10-18 + 40 days = Friday 2026-11-27: the alert stays on the Friday, the extension is shown next to it.
+      const res = engine.calculateStatutoryDeadlines({ verdictDate: '2026-10-18', caseType: 'civil', status: 'judged' });
+      expect(res.deadlineDate).toBe('2026-11-27');
+      expect(res.extendedDate).toBe('2026-11-29'); // Sunday: Saturday is a court weekend too
+      expect(res.extensionReason).toBe('يوم الجمعة');
+      expect(res.legalRule).toContain('احتياطاً');
+
+      const plain = engine.calculateStatutoryDeadlines({ verdictDate: '2026-10-19', caseType: 'civil', status: 'judged' });
+      expect(plain.deadlineDate).toBe('2026-11-28'); // Saturday
+      const weekday = engine.calculateStatutoryDeadlines({ verdictDate: '2026-10-20', caseType: 'civil', status: 'judged' });
+      expect(weekday.deadlineDate).toBe('2026-11-29');
+      expect(weekday.extendedDate).toBeNull();
+    });
+
+    it('also points at the next working day after an office-wide holiday, and ignores a single-resource leave', () => {
+      db.exec(`CREATE TABLE appointment_holidays (id INTEGER PRIMARY KEY, resource_id INTEGER, start_date TEXT, end_date TEXT, start_time TEXT, end_time TEXT, name TEXT)`);
+      db.prepare("INSERT INTO appointment_holidays (resource_id, start_date, end_date, name) VALUES (NULL, '2026-12-01', '2026-12-02', 'عطلة رسمية')").run();
+      db.prepare("INSERT INTO appointment_holidays (resource_id, start_date, end_date, name) VALUES (7, '2026-12-03', '2026-12-03', 'إجازة محامي')").run();
+      // 2026-10-22 + 40 = Tuesday 2026-12-01 (holiday) -> Wednesday 2026-12-02 is a holiday too -> Thursday 2026-12-03 (a lawyer's leave does not count)
+      const res = engine.calculateStatutoryDeadlines({ verdictDate: '2026-10-22', caseType: 'civil', status: 'judged' });
+      expect(res.deadlineDate).toBe('2026-12-01');
+      expect(res.extendedDate).toBe('2026-12-03');
+      expect(res.extensionReason).toContain('عطلة رسمية');
+    });
+
+    it('refuses an impossible verdict date', () => {
+      expect(engine.calculateStatutoryDeadlines({ verdictDate: '2026-02-30', status: 'judged' }).status).toBe('INVALID_VERDICT_DATE');
+    });
+
     it('returns satisfied/dismissed when case is already appealed or officially closed', () => {
       const resAppealed = engine.calculateStatutoryDeadlines({ status: 'appealed' });
       expect(resAppealed.isReliable).toBe(true);

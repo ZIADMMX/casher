@@ -160,6 +160,12 @@ export default function LegalDeadlineCountdownBadge({
                 {data.deadlineDate}
               </span>
             </div>
+            {data.extendedDate && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', color: '#94a3b8' }}>
+                <span>قد يمتد إلى ({data.extensionReason}):</span>
+                <span style={{ color: '#fbbf24', fontWeight: 600 }}>{data.extendedDate}</span>
+              </div>
+            )}
           </div>
 
           <p

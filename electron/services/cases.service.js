@@ -505,7 +505,7 @@ function computeDeadlineDueAt(startDate, days) {
 
 // Rows saved before this fix carry a UTC "...Z" time; read them back as the local time they mean.
 function toLocalStamp(value) {
-  return typeof value === 'string' && /(Z|[+-]d{2}:?d{2})$/.test(value) && !Number.isNaN(Date.parse(value)) ? localTimestamp(new Date(value)) : value;
+  return typeof value === 'string' && /(Z|[+-]\d{2}:?\d{2})$/.test(value) && !Number.isNaN(Date.parse(value)) ? localTimestamp(new Date(value)) : value;
 }
 
 function normalizeTaskData(data, existing = {}) {

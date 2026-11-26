@@ -64,7 +64,7 @@ const TASK_PRIORITY_LABELS = {
 // المدد القانونية الشائعة في القانون المصري. المحامي يقدر يعدّل عدد الأيام يدويًا لأي حالة خاصة.
 const LEGAL_DEADLINE_TYPES = [
   { label: 'استئناف حكم مدني (ابتدائي)', days: 40 },
-  { label: 'استئناف حكم جزئي / مستعجل', days: 15 },
+  { label: 'استئناف حكم مستعجل', days: 15 },
   { label: 'استئناف حكم جنائي', days: 10 },
   { label: 'معارضة في حكم غيابي', days: 10 },
   { label: 'الطعن بالنقض', days: 60 },
@@ -107,6 +107,13 @@ const EMPTY_TASK_FORM = {
   deadline_start_date: '',
   deadline_days: '',
 };
+
+// آخر يوم يوافق جمعة أو سبت: القانون ممكن يمده لأول يوم عمل، والتنبيه بيفضل على الأبكر احتياطًا.
+function weekendNote(dueAt) {
+  const day = dueAt ? new Date(dueAt).getDay() : -1;
+  if (day !== 5 && day !== 6) return '';
+  return ` (يوافق ${day === 5 ? 'الجمعة' : 'السبت'}، وقد يمتد قانونًا لأول يوم عمل. التنبيه على هذا اليوم احتياطًا)`;
+}
 
 // نفس حساب الخادم: الميعاد يبدأ من اليوم التالي، فآخر يوم = تاريخ البداية + المدة.
 function deadlineDueAt(startDate, days) {
@@ -1005,7 +1012,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
                           />
                           <small>
                             {deadlineDueAt(taskForm.deadline_start_date, taskForm.deadline_days)
-                              ? `آخر يوم للميعاد: ${new Date(deadlineDueAt(taskForm.deadline_start_date, taskForm.deadline_days)).toLocaleDateString('ar-EG')}`
+                              ? `آخر يوم للميعاد: ${new Date(deadlineDueAt(taskForm.deadline_start_date, taskForm.deadline_days)).toLocaleDateString('ar-EG')}${weekendNote(deadlineDueAt(taskForm.deadline_start_date, taskForm.deadline_days))}`
                               : 'المدة تبدأ من اليوم التالي لتاريخ البداية.'}
                           </small>
                         </div>

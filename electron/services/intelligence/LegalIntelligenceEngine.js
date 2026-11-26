@@ -21,6 +21,7 @@
  */
 
 const CircuitBreaker = require('./domain/CircuitBreaker');
+const { localIso, addDaysIso, parseLocalIso } = require('../../utils/localDate');
 
 class LegalIntelligenceEngine {
   /**
@@ -50,11 +51,13 @@ class LegalIntelligenceEngine {
    */
   getStatutoryLimitDays(caseType) {
     const type = String(caseType || '').toLowerCase().trim();
-    if (type.includes('misdemeanor') || type.includes('جنح')) {
+    // "criminal" is what the case form stores for the "جنائي وجنح" type. It gets the short misdemeanor period:
+    // the earlier date is the safe one when a file mixes felonies (cassation, 60 days) and misdemeanors.
+    if (type.includes('misdemeanor') || type.includes('criminal') || type.includes('جنح') || type.includes('جنائ')) {
       return 10; // ميعاد استئناف الجنح: 10 أيام
     }
-    if (type.includes('summary') || type.includes('urgent') || type.includes('مستعجل') || type.includes('جزئي')) {
-      return 15; // القضايا المستعجلة والجزئية: 15 يوماً
+    if (type.includes('summary') || type.includes('urgent') || type.includes('مستعجل')) {
+      return 15; // القضايا المستعجلة: 15 يوماً (الجزئية عادية: 40 يوماً)
     }
     if (type.includes('cassation') || type.includes('نقض') || type.includes('felony') || type.includes('جناي') || type.includes('administrative') || type.includes('إداري')) {
       return 60; // الطعن بالنقض والإدارية العليا: 60 يوماً
@@ -78,6 +81,38 @@ class LegalIntelligenceEngine {
       adjusted.setDate(adjusted.getDate() + 1);
     }
     return adjusted;
+  }
+
+  /**
+   * If the last day of a period lands on a court weekend (Friday, Saturday) or on a holiday recorded for the
+   * whole office, returns the next working day and why. null when the last day is a working day.
+   */
+  findExtension(lastDayIso, db = this._getDb()) {
+    const holidayOn = (iso) => {
+      if (!db) return null;
+      try {
+        return db.prepare(`
+          SELECT name FROM appointment_holidays
+          WHERE resource_id IS NULL AND start_time IS NULL AND end_time IS NULL AND start_date <= ? AND end_date >= ?
+          LIMIT 1
+        `).get(iso, iso)?.name || null;
+      } catch {
+        return null; // no holidays table on this install
+      }
+    };
+    const reasonOf = (iso) => {
+      const day = parseLocalIso(iso).getDay();
+      if (day === 5) return 'يوم الجمعة';
+      if (day === 6) return 'يوم السبت';
+      const holiday = holidayOn(iso);
+      return holiday ? `إجازة (${holiday})` : null;
+    };
+
+    const reason = reasonOf(lastDayIso);
+    if (!reason) return null;
+    let date = lastDayIso;
+    for (let i = 0; i < 60 && reasonOf(date); i += 1) date = addDaysIso(date, 1);
+    return { date, reason };
   }
 
   /**
@@ -134,23 +169,19 @@ class LegalIntelligenceEngine {
         }
 
         const statutoryDays = this.getStatutoryLimitDays(effectiveCaseType);
-        const vDate = new Date(effectiveVerdictDate);
-        if (isNaN(vDate.getTime())) {
+        const verdictIso = String(effectiveVerdictDate).slice(0, 10);
+        const verdictOk = /^\d{4}-\d{2}-\d{2}$/.test(verdictIso) && localIso(parseLocalIso(verdictIso)) === verdictIso;
+        if (!verdictOk) {
           return { isReliable: false, status: 'INVALID_VERDICT_DATE' };
         }
 
-        // Target Date = Verdict Date + Statutory Days
-        const rawDeadline = new Date(vDate.getTime() + statutoryDays * 86400000);
-        // Apply court weekend extension
-        const finalDeadline = this.adjustForJudicialRecess(rawDeadline);
-
-        const now = new Date();
-        now.setHours(0, 0, 0, 0);
-        const targetMidnight = new Date(finalDeadline.getTime());
-        targetMidnight.setHours(0, 0, 0, 0);
-
-        const diffMs = targetMidnight.getTime() - now.getTime();
-        const daysRemaining = Math.ceil(diffMs / 86400000);
+        // The period starts the day after the verdict, so the last day is verdict + N calendar days.
+        // The countdown and the alerts run on that day. If it is a weekend or a recorded holiday the law may
+        // extend it to the next working day: that date is shown next to it, never used instead of it.
+        const lastDay = addDaysIso(verdictIso, statutoryDays);
+        const extension = this.findExtension(lastDay, db);
+        const finalDeadline = parseLocalIso(lastDay);
+        const daysRemaining = Math.round((finalDeadline.getTime() - parseLocalIso(localIso()).getTime()) / 86400000);
 
         let riskStatus = 'SAFE';
         let severity = 'NORMAL';
@@ -191,7 +222,9 @@ class LegalIntelligenceEngine {
           caseType: effectiveCaseType,
           verdictDate: effectiveVerdictDate,
           statutoryDays,
-          deadlineDate: finalDeadline.toISOString().split('T')[0],
+          deadlineDate: lastDay,
+          extendedDate: extension ? extension.date : null,
+          extensionReason: extension ? extension.reason : null,
           daysRemaining,
           status: riskStatus,
           severity,
@@ -199,7 +232,7 @@ class LegalIntelligenceEngine {
           isDismissed: false,
           isAppealed: false,
           alertMessage,
-          legalRule: `الميعاد القانوني: ${statutoryDays} يوماً (مع امتداد العطلات الرسمية القضائية).`,
+          legalRule: `الميعاد القانوني: ${statutoryDays} يوماً من اليوم التالي للحكم.${extension ? ` آخر يوم يوافق ${extension.reason}، وقد يمتد قانوناً إلى ${extension.date}. التنبيه محسوب على ${lastDay} احتياطاً، راجع المحامي قبل الاعتماد على الامتداد.` : ''}`,
         };
       },
       // Fallback

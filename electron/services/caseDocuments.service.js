@@ -87,6 +87,8 @@ async function openDocument(documentId, version = null) {
   if (version != null && !archivedVersion) throw new Error('نسخة المستند غير موجودة');
   const targetPath = resolveDocumentPath(archivedVersion?.file_path || document.file_path);
   if (!fs.existsSync(targetPath)) throw new Error('الملف المؤرشف غير موجود على الجهاز');
+  // Never hand the system an executable: only the document types the archive accepts are opened.
+  if (!ALLOWED_EXTENSIONS.has(path.extname(targetPath).toLowerCase())) throw new Error('نوع الملف مش مسموح بفتحه من الأرشيف');
   const openError = await shell.openPath(targetPath);
   if (openError) throw new Error(`تعذر فتح المستند: ${openError}`);
   return { opened: true };
