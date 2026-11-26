@@ -258,6 +258,12 @@ function ReturnsPage() {
             </span>
           </div>
 
+          {sale.returnPolicy?.outside && (
+            <p role="alert" style={{ background: '#FEF3C7', color: '#92400E', padding: '10px 14px', borderRadius: '8px', fontWeight: 700, margin: '0 0 12px' }}>
+              الفاتورة عدّت مدة المرتجع ({sale.returnPolicy.windowDays} يوم، عمرها {sale.returnPolicy.ageDays} يوم). المرتجع بعد المدة من المدير بس.
+            </p>
+          )}
+
           <table className="shifts-table" style={{ width: '100%' }}>
             <thead>
               <tr>

@@ -9,6 +9,17 @@ const inventoryRepo = require('../repositories/inventory.repository');
 const groceryRepo = require('../repositories/grocery.repository');
 const recipesRepo = require('../repositories/recipes.repository');
 
+const SettingsRepository = require('../repositories/settings.repository');
+const { localIso, parseLocalIso } = require('../utils/localDate');
+
+// The shop's return window (days after the sale). 0 or empty = no limit. Sale times are stored in UTC.
+function getReturnPolicy(sale, now = new Date()) {
+  const windowDays = Math.max(0, Math.trunc(Number(SettingsRepository.get('return_window_days')) || 0));
+  const soldAt = sale?.created_at ? new Date(String(sale.created_at).replace(' ', 'T') + 'Z') : null;
+  if (!soldAt || Number.isNaN(soldAt.getTime())) return { windowDays, ageDays: null, outside: false };
+  const ageDays = Math.round((parseLocalIso(localIso(now)) - parseLocalIso(localIso(soldAt))) / 86400000);
+  return { windowDays, ageDays, outside: windowDays > 0 && ageDays > windowDays };
+}
 // نجيب فاتورة معينة برقمها عشان الكاشير يقدر يبحث عنها
 function findSale(saleId) {
   requireAuth();
@@ -24,7 +35,7 @@ function findSale(saleId) {
     alreadyReturned: returnsRepo.getReturnedQuantity(parsedSaleId, item.variant_id || item.variantId),
   }));
 
-  return { ...sale, items: itemsWithReturns };
+  return { ...sale, items: itemsWithReturns, returnPolicy: getReturnPolicy(sale) };
 }
 
 function processReturn({
@@ -57,6 +68,10 @@ function processReturn({
   const sale = salesRepo.getById(parsedSaleId);
   if (!sale) throw new Error('الفاتورة غير موجودة');
 
+  const policy = getReturnPolicy(sale);
+  if (policy.outside && session.role !== 'admin') {
+    throw new Error(`مدة المرتجع (${policy.windowDays} يوم) انتهت، الفاتورة عمرها ${policy.ageDays} يوم. المرتجع بعد المدة بيتم من المدير`);
+  }
   // نتأكد إن الصنف ده فعلاً جزء من الفاتورة دي
   const rawItem = salesRepo.getSaleItem(parsedSaleId, parsedVariantId);
   if (!rawItem) throw new Error('هذا الصنف غير موجود في الفاتورة المحددة');
@@ -220,4 +235,4 @@ function getRecentReturns() {
   return returnsRepo.getRecent(15);
 }
 
-module.exports = { findSale, processReturn, getRecentReturns };
+module.exports = { findSale, processReturn, getRecentReturns, getReturnPolicy };

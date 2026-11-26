@@ -5,6 +5,7 @@ import Modal from '../components/Modal.jsx';
 import AddonsSettingsCard from '../components/settings/AddonsSettingsCard.jsx';
 import RestaurantSettingsCard from '../components/settings/RestaurantSettingsCard.jsx';
 import LoyaltySettingsCard from '../components/settings/LoyaltySettingsCard.jsx';
+import ReturnPolicySettingsCard from '../components/settings/ReturnPolicySettingsCard.jsx';
 import CloudSyncSettingsCard from '../components/settings/CloudSyncSettingsCard.jsx';
 import EInvoiceSettingsCard from '../components/settings/EInvoiceSettingsCard.jsx';
 import PrivacyPolicyCard from '../components/settings/PrivacyPolicyCard.jsx';
@@ -373,6 +374,7 @@ function SettingsPage() {
           {!isLawFirm && <AddonsSettingsCard />}
           {configuration?.profile?.key === 'cafe_restaurant' && <RestaurantSettingsCard />}
           {!isLawFirm && <LoyaltySettingsCard />}
+          {!isLawFirm && <ReturnPolicySettingsCard />}
           <ExternalBackupCard />
           <LicenseCertificateCard />
           <CloudSyncSettingsCard />
