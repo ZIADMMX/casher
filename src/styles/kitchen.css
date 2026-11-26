@@ -322,3 +322,6 @@
   .kds-board { grid-template-columns: minmax(0, 1fr); }
   .kds-counter { min-inline-size: 0; flex: 1; }
 }
+
+.kds-reprint { align-self: flex-start; margin-block-start: 8px; padding: 4px 10px; border: 1px solid currentColor; border-radius: 8px; background: transparent; font: inherit; font-size: 12px; opacity: .7; cursor: pointer; }
+.kds-reprint:hover { opacity: 1; }

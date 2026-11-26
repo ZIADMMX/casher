@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as salesApi from '../api/sales.js';
+import * as printingApi from '../api/printing.js';
+import { playSuccessBeep } from '../utils/beep.js';
 import { useSettings } from '../contexts/SettingsContext.jsx';
 import { parsePrepStations, stationOf } from '../utils/prepStations.js';
 import { LockIcon, CheckIcon, UndoIcon } from '../components/icons/PosIcons.jsx';
@@ -48,7 +50,7 @@ function orderLabel(order) {
   return order.round_id ? `${order.table_name} · دفعة ${order.round_no}` : `#${order.id}`;
 }
 
-function OrderCard({ order, column, now, busy, onMove }) {
+function OrderCard({ order, column, now, busy, onMove, onReprint }) {
   const createdAt = parseDbTime(order.created_at);
   const age = createdAt ? elapsed(createdAt, now) : null;
   const active = order.kitchen_status !== 'served';
@@ -96,6 +98,8 @@ function OrderCard({ order, column, now, busy, onMove }) {
 
       {order.notes && <p className="kds-note">📝 {order.notes}</p>}
 
+      <button type="button" className="kds-reprint" onClick={() => onReprint(order)}>إعادة طباعة التذكرة</button>
+
       {column.next && (
         <button
           type="button"
@@ -130,13 +134,18 @@ export default function KitchenDisplayPage() {
   const [now, setNow] = useState(() => Date.now());
   const [fullscreen, setFullscreen] = useState(false);
   const pageRef = useRef(null);
+  const seenKeys = useRef(null); // null until the first load: opening the screen must not beep for the whole queue
 
   const loadOrders = useCallback(async () => {
     try {
       if (!salesApi.getKitchenOrders.isAvailable()) throw new Error('شاشة المطبخ غير متاحة في هذا الإصدار');
       const result = await salesApi.getKitchenOrders();
       // The central server sends sale orders only, without a key.
-      setOrders(Array.isArray(result) ? result.map((o) => ({ ...o, key: o.key || `sale-${o.id}` })) : []);
+      const list = Array.isArray(result) ? result.map((o) => ({ ...o, key: o.key || `sale-${o.id}` })) : [];
+      // A new order the cooks have not seen: one beep, so nobody has to watch the screen.
+      if (seenKeys.current && list.some((o) => (o.kitchen_status || 'new') === 'new' && !seenKeys.current.has(o.key))) playSuccessBeep();
+      seenKeys.current = new Set(list.map((o) => o.key));
+      setOrders(list);
       setConnected(true);
       setLastSync(new Date());
     } catch (loadError) {
@@ -192,6 +201,16 @@ export default function KitchenDisplayPage() {
     } finally {
       setBusyId(null);
       loadOrders();
+    }
+  }
+
+  async function reprint(order) {
+    setError('');
+    try {
+      const result = await printingApi.printKitchenTicket(order.round_id ? { roundId: order.round_id } : { saleId: order.id });
+      if (result?.failed?.length) setError(`التذكرة ما اتطبعتش: ${result.failed.map((f) => `${f.station} (${f.error})`).join('، ')}`);
+    } catch (printError) {
+      setError(printError?.message || 'تعذرت طباعة التذكرة');
     }
   }
 
@@ -284,6 +303,7 @@ export default function KitchenDisplayPage() {
                       now={now}
                       busy={busyId === order.key}
                       onMove={moveOrder}
+                      onReprint={reprint}
                     />
                   ))}
                   {list.length === 0 && <p className="kds-empty">لا توجد طلبات</p>}

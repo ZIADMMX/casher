@@ -413,3 +413,40 @@ test('an item of a station with no printer goes to the main kitchen instead of b
     ['شواية', 'GRILL', ['كباب']],
   ]);
 });
+
+describe('the check printed before payment', () => {
+  const { getCheckHtml, totalsOf } = require('../../electron/services/tableCheck.service');
+  const settings = require('../../electron/repositories/settings.repository');
+
+  test('lists what is still to pay, adds the service charge like a sale, and ignores voided and paid lines', () => {
+    settings.set('service_charge_percent', '10');
+    try {
+      const table = tablesService.addTable('طاولة الحساب').find((t) => t.name === 'طاولة الحساب');
+      const tab = tablesService.openTab(table.id);
+      const sent = tablesService.sendRound(tab.id, [{ variantId: burgerId, quantity: 1 }, { variantId: teaId, quantity: 2 }, { variantId: teaId, quantity: 1 }]);
+      tablesService.voidItem(sent.items[2].id, 'غلط في الطلب');
+      salesService.createSale({ items: [], paymentMethod: 'cash', tableTabId: tab.id, tabItemIds: [sent.items[1].id] }); // the 2 teas are paid
+
+      const html = getCheckHtml(tab.id);
+      expect(html).toContain('1 × برجر');
+      expect(html).not.toContain('2 × شاي');
+      expect(html).toContain('خدمة 10%');
+      expect(html).toContain('8.00'); // 10% of the burger's 80
+      expect(html).toContain('88.00'); // total to pay
+      expect(html).toContain('اتدفع قبل كده: 30.00');
+      expect(html).toContain('مش فاتورة');
+      expect(totalsOf(tablesService.getOpenTab(tab.id))).toMatchObject({ subtotal: 80, serviceCharge: 8, total: 88 });
+    } finally {
+      settings.set('service_charge_percent', '0');
+    }
+  });
+
+  test('nothing to print on an empty check, and the product name is escaped', () => {
+    const table = tablesService.addTable('طاولة فاضية للحساب').find((t) => t.name === 'طاولة فاضية للحساب');
+    const tab = tablesService.openTab(table.id);
+    expect(() => getCheckHtml(tab.id)).toThrow('مفيش أصناف');
+    const weird = makeVariant('<b>برجر</b> & كولا', 10);
+    tablesService.sendRound(tab.id, [{ variantId: weird, quantity: 1 }]);
+    expect(getCheckHtml(tab.id)).toContain('&lt;b&gt;برجر&lt;/b&gt; &amp; كولا');
+  });
+});

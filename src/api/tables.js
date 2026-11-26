@@ -8,6 +8,7 @@ export const removeTable = bridgeMethod('removeTable');
 export const openTableTab = bridgeMethod('openTableTab');
 export const getOpenTableTab = bridgeMethod('getOpenTableTab');
 export const sendTableRound = bridgeMethod('sendTableRound');
+export const printTableCheck = bridgeMethod('printTableCheck');
 export const voidTableItem = bridgeMethod('voidTableItem');
 export const moveTableTab = bridgeMethod('moveTableTab');
 export const cancelTableTab = bridgeMethod('cancelTableTab');

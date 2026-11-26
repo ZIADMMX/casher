@@ -1113,6 +1113,8 @@ function POSPage({ onNavigate }) {
               </span>
             </div>
             <div className="pos-table-banner__actions">
+                  <button type="button" disabled={cart.length > 0 || activeTab.items.length === 0} onClick={() => tablesApi.printTableCheck(activeTab.id).then(() => setMessage({ type: 'success', text: 'اتطبع الحساب' })).catch((err) => setMessage({ type: 'error', text: normalizeErrorMessage(err) }))}>طباعة الحساب</button>
+                  <button type="button" disabled={cart.length > 0} onClick={() => setShowTabTools(true)}>تعديل</button>
               {payingTab ? (
                 <button type="button" onClick={handleCancelPayTab}>إلغاء الدفع</button>
               ) : (
