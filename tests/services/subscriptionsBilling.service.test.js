@@ -122,6 +122,23 @@ describe('subscription billing and freeze cap', () => {
     expect(() => subscriptions.consumeCredit(sub.id)).toThrow();
   });
 
+  test('renewing extends by the package length, not a fixed 30 days', () => {
+    const annual = db.prepare("INSERT INTO packages (name, type, price, duration_days) VALUES ('سنوي', 'time_based', 5000, 365)").run().lastInsertRowid;
+    const sub = subscriptions.subscribeCustomer({ customer_id: customerId, package_id: annual });
+    const renewed = subscriptions.renewSubscription(sub.id, {}, { payment_method: 'cash' });
+    const days = (Date.parse(renewed.end_date) - Date.parse(sub.end_date)) / 86400000;
+    expect(Math.round(days)).toBe(365);
+  });
+
+  test('a plan runs to the end of its last day, new and renewed', () => {
+    const monthly = db.prepare("INSERT INTO packages (name, type, price, duration_days) VALUES ('شهري كامل', 'time_based', 400, 30)").run().lastInsertRowid;
+    const sub = subscriptions.subscribeCustomer({ customer_id: customerId, package_id: monthly });
+    const end = new Date(sub.end_date);
+    expect([end.getHours(), end.getMinutes()]).toEqual([23, 59]);
+    const renewed = new Date(subscriptions.renewSubscription(sub.id, {}, { payment_method: 'cash' }).end_date);
+    expect([renewed.getHours(), renewed.getMinutes()]).toEqual([23, 59]);
+  });
+
   test('credit needs a due date', () => {
     expect(() => subscriptions.subscribeCustomer({ customer_id: customerId, package_id: pkgId, payment_method: 'credit' }))
       .toThrow(/تاريخ الاستحقاق/);

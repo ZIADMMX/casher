@@ -93,7 +93,8 @@ function getTrainersOverview({ date } = {}) {
   const weekTo = addDays(weekFrom, 6);
   const byTrainer = (rows) => new Map(rows.map((r) => [r.trainer_id, r]));
   const pt = byTrainer(repo.getPtSessionTotals(from, to));
-  const groups = byTrainer(repo.getGroupClassesHeld(from, to));
+  // A class counts for the group fee once its day has come: next week's bookings are not classes held yet.
+  const groups = byTrainer(repo.getGroupClassesHeld(from, to < today ? to : today));
   const attendance = byTrainer(repo.getAttendance(from, to));
   const members = byTrainer(repo.getActiveMembersPerTrainer(today));
   const ptDays = repo.getPtSessionsByDay(weekFrom, weekTo);

@@ -27,8 +27,9 @@ export function Sheet({ title, subtitle, onClose, children, footer }) {
 }
 
 // Pick a member then run onConfirm(customerId); errors stay inside the window.
-export function MemberDialog({ title, subtitle, confirmLabel, members, onConfirm, onClose }) {
+export function MemberDialog({ title, subtitle, confirmLabel, members, onConfirm, onClose, withPayment = false }) {
   const [customerId, setCustomerId] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return (
@@ -46,7 +47,7 @@ export function MemberDialog({ title, subtitle, confirmLabel, members, onConfirm
             onClick={async () => {
               setBusy(true);
               setError('');
-              try { await onConfirm(customerId); close(); } catch (e) { setError(errText(e)); setBusy(false); }
+              try { await onConfirm(customerId, paymentMethod); close(); } catch (e) { setError(errText(e)); setBusy(false); }
             }}
           >
             {confirmLabel}
@@ -55,6 +56,15 @@ export function MemberDialog({ title, subtitle, confirmLabel, members, onConfirm
       )}
     >
       <MemberPicker members={members} value={customerId} onChange={setCustomerId} autoFocus />
+      {withPayment && (
+        <label className="gym-field">
+          <span className="gym-label">طريقة الدفع</span>
+          <select className="gym-input" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            <option value="cash">كاش</option>
+            <option value="card">فيزا</option>
+          </select>
+        </label>
+      )}
       {error && <p className="gym-alert" role="alert">{error}</p>}
     </Sheet>
   );

@@ -87,6 +87,13 @@ export function AssignCard({ members, trainers, form, setForm, onAssign, busy })
             options={PT_PLANS.map((p) => ({ value: p.sessions, label: String(p.sessions) }))}
           />
         </div>
+        <label className="gym-field">
+          <span className="gym-label">طريقة الدفع</span>
+          <select className="gym-input" value={form.payment_method || 'cash'} onChange={(e) => setForm((f) => ({ ...f, payment_method: e.target.value }))}>
+            <option value="cash">كاش</option>
+            <option value="card">فيزا</option>
+          </select>
+        </label>
         <div className="gym-assign__total">
           <span className="gym-muted">الإجمالي</span>
           <strong><CountUp value={total} /> <small>ج.م</small></strong>

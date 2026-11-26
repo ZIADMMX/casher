@@ -143,6 +143,8 @@ function subscribeCustomer(data, userSession = {}) {
   const startDateObj = new Date();
   const endDateObj = new Date();
   endDateObj.setDate(startDateObj.getDate() + (pkg.duration_days || 30));
+  // A member keeps the whole last day: a plan bought at 6 PM does not stop at 6 PM thirty days later.
+  endDateObj.setHours(23, 59, 59, 999);
 
   const payload = {
     customer_id,
@@ -327,6 +329,7 @@ function upgradeSubscription(subscriptionId, packageId, payment = {}, userSessio
   const newId = transactionOf(db).wrap(() => {
     const start = new Date();
     const end = new Date(start.getTime() + (pkg.duration_days || 30) * DAY_MS);
+    end.setHours(23, 59, 59, 999);
     // Collect first: a missing shift or a bad payment split aborts before the member is touched.
     recordSubscriptionSale({ ...sub, package_price: quote.amount_due }, payment, userSession);
     subscriptionsRepo.cancelSubscription(sub.id, `ترقية إلى ${pkg.name}`);

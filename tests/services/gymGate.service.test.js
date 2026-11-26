@@ -100,6 +100,31 @@ describe('gym gate', () => {
     expect(gate.scan({ code: `GM-${debtor}` })).toMatchObject({ result: 'denied', reason: 'late_payment' });
   });
 
+  it('only a debt past its due date turns a member away, and payments settle the oldest debt first', () => {
+    const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    const owe = (id, amount, due) => db.prepare("INSERT INTO sales (customer_id, total_amount, payment_method, due_date) VALUES (?, ?, 'credit', ?)").run(id, amount, due);
+
+    const later = newMember('قسط لسه');
+    subscribe(later, 'time_based');
+    owe(later, 600, day(15)); // second installment, due in two weeks
+    expect(gate.scan({ code: `GM-${later}` })).toMatchObject({ result: 'allowed' });
+
+    const late = newMember('قسط فات');
+    subscribe(late, 'time_based');
+    owe(late, 600, day(-1));
+    expect(gate.scan({ code: `GM-${late}` })).toMatchObject({ result: 'denied', reason: 'late_payment' });
+
+    // the old overdue installment is paid; the newer one, not yet due, stays open: the member walks in
+    const settled = newMember('سدد القديم');
+    subscribe(settled, 'time_based');
+    owe(settled, 300, day(-10));
+    owe(settled, 300, day(20));
+    db.prepare('INSERT INTO customer_payments (customer_id, amount, payment_method) VALUES (?, 300, ?)').run(settled, 'cash');
+    expect(gate.scan({ code: `GM-${settled}` })).toMatchObject({ result: 'allowed' });
+    db.prepare('UPDATE customer_payments SET amount = 100 WHERE customer_id = ?').run(settled); // only part of the old one
+    expect(gate.scan({ code: `GM-${settled}` })).toMatchObject({ result: 'denied', reason: 'late_payment' });
+  });
+
   it('registers a session and depletes the package at zero', () => {
     const m = newMember('حصص');
     const sub = subscribe(m, 'session_based', { credits: 1 });

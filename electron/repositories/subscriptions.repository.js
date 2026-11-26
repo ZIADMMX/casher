@@ -225,6 +225,7 @@ function getCustomerSubscriptions(customerId) {
       p.price as package_price,
       p.discount_percentage,
       p.max_freeze_days,
+      p.duration_days,
       c.name as customer_name,
       c.phone as customer_phone
     FROM customer_subscriptions cs
@@ -246,6 +247,7 @@ function getAllSubscriptions(filters = {}) {
       p.price as package_price,
       p.discount_percentage,
       p.max_freeze_days,
+      p.duration_days,
       c.name as customer_name,
       c.phone as customer_phone
     FROM customer_subscriptions cs
@@ -289,6 +291,7 @@ function getSubscriptionById(id) {
       p.price as package_price,
       p.discount_percentage,
       p.max_freeze_days,
+      p.duration_days,
       c.name as customer_name,
       c.phone as customer_phone
     FROM customer_subscriptions cs
@@ -306,7 +309,8 @@ function getActiveSubscriptionByCustomer(customerId) {
       p.type as package_type,
       p.price as package_price,
       p.discount_percentage,
-      p.max_freeze_days
+      p.max_freeze_days,
+      p.duration_days
     FROM customer_subscriptions cs
     JOIN packages p ON cs.package_id = p.id
     WHERE cs.customer_id = ? AND cs.status = 'active' AND cs.end_date >= CURRENT_TIMESTAMP
@@ -454,6 +458,7 @@ function renewSubscription(subscriptionId, additionalDays, additionalCredits = 0
   const renewTx = transactionOf(db).wrap(() => {
     const baseDate = (new Date(sub.end_date) > new Date()) ? new Date(sub.end_date) : new Date();
     baseDate.setDate(baseDate.getDate() + additionalDays);
+    baseDate.setHours(23, 59, 59, 999); // the whole last day belongs to the member
     const newEndDateIso = baseDate.toISOString();
     const newTotalCredits = sub.total_credits + additionalCredits;
     const newRemainingCredits = sub.remaining_credits + additionalCredits;

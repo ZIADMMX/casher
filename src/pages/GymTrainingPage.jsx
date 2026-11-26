@@ -32,7 +32,7 @@ export default function GymTrainingPage() {
   const [trainerId, setTrainerId] = useState(null);
   const [sessions, setSessions] = useState(12);
   const [selectedClassId, setSelectedClassId] = useState(null);
-  const [assign, setAssign] = useState({ customerId: null, trainerId: null, sessions: 12 });
+  const [assign, setAssign] = useState({ customerId: null, trainerId: null, sessions: 12, payment_method: 'cash' });
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -253,8 +253,9 @@ export default function GymTrainingPage() {
           confirmLabel="ابدأ الباقة"
           members={members}
           onClose={() => setDialog(null)}
-          onConfirm={async (customerId) => {
-            await subsApi.createGymPtPackage({ customerId, trainerId: trainer.id, sessions });
+          withPayment
+          onConfirm={async (customerId, paymentMethod) => {
+            await subsApi.createGymPtPackage({ customerId, trainerId: trainer.id, sessions, payment_method: paymentMethod });
             setNotice('اتسندت الباقة وبدأت');
             refresh();
           }}

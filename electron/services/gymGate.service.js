@@ -1,4 +1,5 @@
 const gate = require('../repositories/gymGate.repository');
+const { localIso } = require('../utils/localDate');
 const subsRepo = require('../repositories/subscriptions.repository');
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -10,7 +11,7 @@ const EXPIRING_DAYS = 2;
 // A second swipe within this window is the same entry, not another visit.
 const REPEAT_MINUTES = 2;
 
-// Decides the screen for one scan from the member's latest subscription and debt.
+// Decides the screen for one scan from the member's latest subscription and the part of their debt that is overdue.
 function decide(sub, balance, now) {
   if (!sub) return { result: 'denied', reason: 'no_subscription' };
   if (balance > 0) return { result: 'denied', reason: 'late_payment' };
@@ -33,7 +34,7 @@ function scan({ code, gateName } = {}) {
   const customer = gate.findCustomer(text);
   const known = customer && customer.is_active !== 0;
   const sub = known ? gate.getLatestSubscription(customer.id) : null;
-  const verdict = known ? decide(sub, gate.getBalance(customer.id), now) : { result: 'denied', reason: 'unknown_code' };
+  const verdict = known ? decide(sub, gate.getOverdueBalance(customer.id, localIso(now)), now) : { result: 'denied', reason: 'unknown_code' };
   const repeat = known && verdict.result !== 'denied'
     ? gate.getLastAcceptedCheckin(customer.id, localStamp(new Date(now.getTime() - REPEAT_MINUTES * 60000)))
     : null;

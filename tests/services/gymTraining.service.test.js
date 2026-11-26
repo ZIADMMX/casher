@@ -66,6 +66,16 @@ describe('gym training service', () => {
     expect(() => gym.bookClass({ classId: cls, customerId: members[2], date: today })).toThrow('اشتراك فعّال');
   });
 
+  it('a class booked for a later day is not a class held, so it earns no group fee yet', () => {
+    const trainer = gym.createTrainer({ name: 'م. نهى', session_rate: 300 }).id;
+    const nextWeek = gym.addDays(today, 7);
+    const cls = gym.createClass({ name: 'بيلاتس', trainer_id: trainer, weekday: gym.weekdayOf(nextWeek), start_time: '10:00' }).id;
+    gym.bookClass({ classId: cls, customerId: members[0], date: nextWeek });
+    const overview = gym.getTrainersOverview({ date: nextWeek }).find((t) => t.id === trainer);
+    expect(overview.month.groupClasses).toBe(0);
+    expect(overview.commission.groupCommission).toBe(0);
+  });
+
   it('logs PT sessions until the package is used up and feeds the trainer stats', () => {
     const { id } = gym.createPackage({ customerId: members[2], trainerId, sessions: 8 });
     expect(db.prepare("SELECT total_amount, customer_id FROM sales WHERE notes IS NULL AND customer_id = ?").get(members[2])).toEqual({ total_amount: 3360, customer_id: members[2] });

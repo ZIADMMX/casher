@@ -167,8 +167,11 @@ describe('gym member changes: timed freeze, upgrade, transfer, profile', () => {
 
       expect(sub(id).status).toBe('cancelled');
       expect(created).toMatchObject({ package_id: annual, status: 'active', customer_id: ahmed, upgraded_from_id: id });
-      const days = (new Date(created.end_date) - new Date(created.start_date)) / DAY;
-      expect(Math.round(days)).toBe(365);
+      // 365 calendar days later, through the end of that day
+      const startDay = new Date(created.start_date); startDay.setHours(0, 0, 0, 0);
+      const endDay = new Date(created.end_date); endDay.setHours(0, 0, 0, 0);
+      expect(Math.round((endDay - startDay) / DAY)).toBe(365);
+      expect(new Date(created.end_date).getHours()).toBe(23);
       const sale = db.prepare('SELECT * FROM sales WHERE shift_id = ? ORDER BY id DESC LIMIT 1').get(shiftId);
       expect(sale).toMatchObject({ total_amount: quote.amount_due, payment_method: 'cash', customer_id: ahmed });
       expect(db.prepare('SELECT COUNT(*) AS n FROM sales WHERE shift_id = ?').get(shiftId).n).toBe(salesBefore + 1);

@@ -30,6 +30,31 @@ function getLatestSubscription(customerId) {
   `).get(customerId) || null;
 }
 
+// What the member owes AND is already past its due date. A monthly plan paid half now and half in two weeks is not
+// "late" on the first day: payments (and refunds of credit sales) settle the oldest credit sales first, and only
+// what is left on a credit sale whose due date has passed counts. A credit sale with no due date is due at once.
+function getOverdueBalance(customerId, today) {
+  const sales = db.prepare(`
+    SELECT id, total_amount, due_date FROM sales
+    WHERE customer_id = ? AND payment_method = 'credit'
+    ORDER BY COALESCE(due_date, '0000-00-00'), id
+  `).all(customerId);
+  let settled = Number(db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM customer_payments WHERE customer_id = ?').get(customerId).n)
+    + Number(db.prepare(`
+      SELECT COALESCE(SUM(r.refund_amount), 0) AS n FROM returns r JOIN sales s ON s.id = r.sale_id
+      WHERE s.customer_id = ? AND s.payment_method = 'credit' AND r.exchange_variant_id IS NULL
+    `).get(customerId).n);
+  let overdue = 0;
+  for (const sale of sales) {
+    const covered = Math.min(settled, Number(sale.total_amount));
+    settled -= covered;
+    const left = Number(sale.total_amount) - covered;
+    const due = sale.due_date ? String(sale.due_date).slice(0, 10) : null;
+    if (left > 0.009 && (!due || due < today)) overdue += left;
+  }
+  return Math.round(overdue * 100) / 100;
+}
+
 function getBalance(customerId) {
   return db.prepare(`
     SELECT ROUND(
@@ -140,7 +165,7 @@ const getCapacity = () => Number(settings.get('gym_capacity')) || 60;
 const setCapacity = (n) => settings.set('gym_capacity', n);
 
 module.exports = {
-  findCustomer, getLatestSubscription, getBalance, insertCheckin, getVisitInfo, getLastAcceptedCheckin,
+  findCustomer, getLatestSubscription, getBalance, getOverdueBalance, insertCheckin, getVisitInfo, getLastAcceptedCheckin,
   getRecent, getHourly, countInside, getCapacity, setCapacity,
   getAttendanceReport, getMemberCheckins, getVisitSummary,
 };
