@@ -156,6 +156,32 @@ describe('print.service ESC/POS', () => {
     expect(printHtml).not.toContain('<div class="p-name"><script>');
   });
 
+  test('prints one label per piece, each on its own page, and caps the count', async () => {
+    const webContents = {
+      on: jest.fn((event, callback) => { if (event === 'did-finish-load') callback(); }),
+      print: jest.fn((_options, callback) => callback(true)),
+    };
+    let printHtml = '';
+    BrowserWindow.mockImplementation(() => ({
+      webContents,
+      loadURL: jest.fn((url) => { printHtml = decodeURIComponent(url.split(',')[1]); }),
+      close: jest.fn(),
+      isDestroyed: () => false,
+    }));
+    const labelsOf = (html) => (html.match(/<div class="label /g) || []).length;
+
+    await printBarcodeLabel({ productName: 'تيشيرت', size: 'M', color: 'أسود', barcode: 'P1-V2-M', selling_price: 250, copies: 12 });
+    expect(labelsOf(printHtml)).toBe(12);
+    expect(printHtml).toContain('page-break-after: always');
+
+    await printBarcodeLabel({ productName: 'تيشيرت', barcode: 'P1-V2-M', selling_price: 250 });
+    expect(labelsOf(printHtml)).toBe(1);
+    await printBarcodeLabel({ productName: 'تيشيرت', barcode: 'P1-V2-M', selling_price: 250, copies: 99999 });
+    expect(labelsOf(printHtml)).toBe(500);
+    await printBarcodeLabel({ productName: 'تيشيرت', barcode: 'P1-V2-M', selling_price: 250, copies: -3 });
+    expect(labelsOf(printHtml)).toBe(1);
+  });
+
   test('prints a configured receipt through the selected driver and sends drawer and cutter commands', async () => {
     jest.spyOn(os, 'platform').mockReturnValue('win32');
     mockExecFile.mockImplementation((_command, _args, _options, callback) => callback(null, '', ''));

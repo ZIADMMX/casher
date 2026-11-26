@@ -344,7 +344,7 @@ function variantLabel(variant, fallback) {
 
 export function ProductDetailsDialog({
   product, code, emoji, attributes, categories, access, quantityLabel, onClose,
-  onEditProduct, onAddVariant, onEditVariant, onDeleteVariant, onPrintBarcode, onPrintPriceTag, onOpenUnits, onOpenRecipe = null,
+  onEditProduct, onAddVariant, onAddVariantsBulk, onEditVariant, onDeleteVariant, onPrintBarcode, onPrintPriceTag, onOpenUnits, onOpenRecipe = null,
 }) {
   const canEdit = access.canEdit;
   const hasSize = attributes.some((item) => item.attribute_key === 'size');
@@ -359,6 +359,10 @@ export function ProductDetailsDialog({
   const [adding, setAdding] = useState(false);
   const [newVariant, setNewVariant] = useState({ size: '', color: '', price: '', stockQuantity: '', barcode: '' });
   const [newAttributes, setNewAttributes] = useState({});
+  const [labelCopies, setLabelCopies] = useState('1');
+  const copiesCount = Math.min(Math.max(Math.trunc(Number(labelCopies)) || 1, 1), 500);
+  const [bulk, setBulk] = useState(null); // { sizes, colors, price, stockQuantity }
+  const [bulkNote, setBulkNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -424,6 +428,26 @@ export function ProductDetailsDialog({
     }
   }
 
+  const splitList = (text) => [...new Set(String(text || '').split(/[,،\n]+/).map((item) => item.trim()).filter(Boolean))];
+
+  async function saveBulk(event) {
+    event.preventDefault();
+    setBulkNote('');
+    let result = null;
+    const ok = await run(async () => {
+      result = await onAddVariantsBulk(product.id, {
+        sizes: splitList(bulk.sizes),
+        colors: splitList(bulk.colors),
+        sellingPrice: Number(bulk.price),
+        stockQuantity: access.canAdjustStock ? Number.parseInt(bulk.stockQuantity, 10) || 0 : 0,
+      });
+    });
+    if (ok) {
+      setBulk(null);
+      setBulkNote(result ? `اتضاف ${result.created} خيار${result.skipped ? ` (${result.skipped} كانوا موجودين)` : ''}.` : '');
+    }
+  }
+
   async function saveInfo(event) {
     event.preventDefault();
     const ok = await run(() => onEditProduct(product.id, { name: info.name, categoryName: info.categoryName }));
@@ -480,8 +504,45 @@ export function ProductDetailsDialog({
                   <PlusIcon size={16} /> {adding ? 'إلغاء الخيار الجديد' : 'إضافة خيار'}
                 </button>
               )}
+              {access.canCreate && onAddVariantsBulk && (
+                <button type="button" className="prd-btn prd-btn--ghost" onClick={() => { setBulk((v) => (v ? null : { sizes: '', colors: '', price: '', stockQuantity: '' })); setAdding(false); setEditingId(null); setBulkNote(''); }}>
+                  <PlusIcon size={16} /> {bulk ? 'إلغاء' : 'مقاسات وألوان دفعة واحدة'}
+                </button>
+              )}
             </div>
           )
+        )}
+
+        {bulkNote && <p className="prd-note" role="status">{bulkNote}</p>}
+        {bulk && (
+          <form className="prd-variant-form" aria-label="مقاسات وألوان دفعة واحدة" onSubmit={saveBulk}>
+            <div className="prd-form-grid">
+              <label className="prd-field">
+                <span className="prd-field__label">المقاسات (افصل بفاصلة)</span>
+                <input className="prd-input" value={bulk.sizes} onChange={(e) => setBulk((p) => ({ ...p, sizes: e.target.value }))} placeholder="S, M, L, XL" maxLength={400} />
+              </label>
+              <label className="prd-field">
+                <span className="prd-field__label">الألوان (افصل بفاصلة)</span>
+                <input className="prd-input" value={bulk.colors} onChange={(e) => setBulk((p) => ({ ...p, colors: e.target.value }))} placeholder="أسود, أبيض, كحلي" maxLength={400} />
+              </label>
+              <label className="prd-field">
+                <span className="prd-field__label">سعر البيع <span className="prd-req">*</span></span>
+                <input className="prd-input prd-input--num" type="number" min="0.01" step="0.01" value={bulk.price} onChange={(e) => setBulk((p) => ({ ...p, price: e.target.value }))} required />
+              </label>
+              {access.canAdjustStock && (
+                <label className="prd-field">
+                  <span className="prd-field__label">رصيد افتتاحي لكل خيار</span>
+                  <input className="prd-input prd-input--num" type="number" min="0" step="1" value={bulk.stockQuantity} onChange={(e) => setBulk((p) => ({ ...p, stockQuantity: e.target.value }))} placeholder="0" />
+                </label>
+              )}
+            </div>
+            <p className="prd-note">
+              هيتعمل {(splitList(bulk.sizes).length || 1) * (splitList(bulk.colors).length || 1)} خيار، والموجود منهم بيتسيب زي ما هو. الباركود بيتولّد لكل خيار.
+            </p>
+            <div className="prd-dialog__actions">
+              <button type="submit" className="prd-btn prd-btn--primary" disabled={busy || (!splitList(bulk.sizes).length && !splitList(bulk.colors).length)}>إنشاء الخيارات</button>
+            </div>
+          </form>
         )}
 
         {adding && (
@@ -523,6 +584,10 @@ export function ProductDetailsDialog({
 
         <FormError message={error} />
 
+        <label className="prd-field prd-field--inline">
+          <span className="prd-field__label">عدد الملصقات عند الطباعة (قطعة لكل ملصق)</span>
+          <input className="prd-input prd-input--num" type="number" min="1" max="500" step="1" value={labelCopies} onChange={(e) => setLabelCopies(e.target.value)} />
+        </label>
         <ul className="prd-variant-list">
           {product.variants.map((variant) => (
             <li key={variant.id} className={`prd-variant ${editingId === variant.id ? 'is-editing' : ''}`}>
@@ -595,10 +660,10 @@ export function ProductDetailsDialog({
                         {variant.has_recipe ? ' ✓' : ''}
                       </button>
                     )}
-                    <button type="button" className="prd-icon-btn" title="طباعة باركود" aria-label="طباعة باركود" onClick={() => onPrintBarcode(variant)}>
+                    <button type="button" className="prd-icon-btn" title="طباعة باركود" aria-label="طباعة باركود" onClick={() => onPrintBarcode(variant, copiesCount)}>
                       <PrinterIcon size={16} />
                     </button>
-                    <button type="button" className="prd-icon-btn" title="طباعة بطاقة سعر" aria-label="طباعة بطاقة سعر" onClick={() => onPrintPriceTag(variant)}>
+                    <button type="button" className="prd-icon-btn" title="طباعة بطاقة سعر" aria-label="طباعة بطاقة سعر" onClick={() => onPrintPriceTag(variant, copiesCount)}>
                       <TagIcon size={16} />
                     </button>
                     {access.canDelete && product.variants.length > 1 && (

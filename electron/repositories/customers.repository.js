@@ -124,12 +124,12 @@ function restore(id) {
   return db.prepare('UPDATE customers SET is_active = 1 WHERE id = ?').run(id);
 }
 
-// A customer's debt: credit sales minus payments. Credit sales and payments are
-// each summed once per customer, instead of joining every sale of every customer.
+// A customer's debt: credit sales minus payments minus what was returned from those credit sales
+// (a returned garment is no longer owed). Each part is summed once per customer, instead of joining every sale of every customer.
 function getBalances() {
   return db.prepare(`
     SELECT c.id,
-      ROUND(COALESCE(credit.total, 0) - COALESCE(paid.total, 0), 2) AS balance
+      ROUND(COALESCE(credit.total, 0) - COALESCE(paid.total, 0) - COALESCE(returned.total, 0), 2) AS balance
     FROM customers c
     LEFT JOIN (
       SELECT customer_id, SUM(total_amount) AS total
@@ -142,6 +142,12 @@ function getBalances() {
       FROM customer_payments
       GROUP BY customer_id
     ) paid ON paid.customer_id = c.id
+    LEFT JOIN (
+      SELECT s.customer_id, SUM(r.refund_amount) AS total
+      FROM returns r JOIN sales s ON s.id = r.sale_id
+      WHERE s.payment_method = 'credit' AND s.customer_id IS NOT NULL AND r.exchange_variant_id IS NULL
+      GROUP BY s.customer_id
+    ) returned ON returned.customer_id = c.id
   `).all();
 }
 
@@ -150,7 +156,9 @@ function getBalance(customerId) {
     SELECT ROUND(
       COALESCE((SELECT SUM(total_amount) FROM sales
                 WHERE customer_id = @id AND payment_method = 'credit'), 0)
-      - COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer_id = @id), 0),
+      - COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer_id = @id), 0)
+      - COALESCE((SELECT SUM(r.refund_amount) FROM returns r JOIN sales s ON s.id = r.sale_id
+                  WHERE s.customer_id = @id AND s.payment_method = 'credit' AND r.exchange_variant_id IS NULL), 0),
     2) AS balance
   `).get({ id: customerId });
   return row ? row.balance : 0;

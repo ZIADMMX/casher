@@ -40,6 +40,10 @@ function registerProductHandlers() {
     return productsService.addProductWithVariant(data);
   });
 
+  safeHandle('products:addVariantsBulk', (event, payload) => {
+    return productsService.addVariantsBulk(payload?.productId, payload?.data);
+  });
+
   safeHandle('products:addVariant', addProductVariantSchema, (event, { productId, variant }) => {
     return productsService.addVariantToProduct(productId, variant);
   });

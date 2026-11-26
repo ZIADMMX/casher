@@ -3,6 +3,7 @@
 import { bridgeMethod } from './bridge.js';
 
 export const addProductWithVariant = bridgeMethod('addProductWithVariant');
+export const addVariantsBulk = bridgeMethod('addVariantsBulk');
 export const addVariantToProduct = bridgeMethod('addVariantToProduct');
 export const getAllProductsWithVariants = bridgeMethod('getAllProductsWithVariants');
 export const getByBarcode = bridgeMethod('getByBarcode');

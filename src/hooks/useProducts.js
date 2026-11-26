@@ -49,6 +49,13 @@ export function useProducts() {
     },
   });
 
+  const addVariantsBulkMutation = useMutation({
+    mutationFn: ({ productId, data }) => productsApi.addVariantsBulk(productId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
+    },
+  });
+
   const editProductMutation = useMutation({
     mutationFn: async ({ productId, data }) => {
       await productsApi.updateProduct(productId, data);
@@ -92,6 +99,8 @@ export function useProducts() {
     await addProductMutation.mutateAsync(data);
     return true;
   };
+
+  const addVariantsBulk = (productId, data) => addVariantsBulkMutation.mutateAsync({ productId, data });
 
   const addVariant = async (productId, variant) => {
     await addVariantMutation.mutateAsync({ productId, variant });
@@ -149,6 +158,7 @@ export function useProducts() {
     stats,
     addProduct,
     addVariant,
+    addVariantsBulk,
     editProduct,
     removeProduct,
     editVariant,

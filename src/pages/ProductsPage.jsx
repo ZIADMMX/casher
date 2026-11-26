@@ -171,7 +171,7 @@ function ProductsPage({ onNavigate }) {
   const customAttributes = attributes.filter((attribute) => !['size', 'color'].includes(attribute.attribute_key));
 
   const {
-    products, loading, error, addProduct, addVariant, editProduct, removeProduct, editVariant, removeVariant, refresh,
+    products, loading, error, addProduct, addVariant, addVariantsBulk, editProduct, removeProduct, editVariant, removeVariant, refresh,
   } = useProducts();
 
   useEffect(() => {
@@ -345,9 +345,9 @@ function ProductsPage({ onNavigate }) {
     else if (!dialog) setSearch(clean);
   });
 
-  async function handlePrint(variant, productName, labelType) {
+  async function handlePrint(variant, productName, labelType, copies = 1) {
     try {
-      await printingApi.printBarcodeLabel({ ...variant, productName, labelType });
+      await printingApi.printBarcodeLabel({ ...variant, productName, labelType, copies });
     } catch (err) {
       setNotice(`فشلت الطباعة: ${err.message}`);
     }
@@ -694,10 +694,11 @@ function ProductsPage({ onNavigate }) {
           onClose={() => setDialog(null)}
           onEditProduct={(id, data) => withRefresh(() => editProduct(id, data))}
           onAddVariant={(id, data) => withRefresh(() => addVariant(id, data))}
+          onAddVariantsBulk={(id, data) => withRefresh(() => addVariantsBulk(id, data))}
           onEditVariant={(id, data) => withRefresh(() => editVariant(id, data))}
           onDeleteVariant={(id) => withRefresh(() => removeVariant(id))}
-          onPrintBarcode={(variant) => handlePrint(variant, openProduct.name, 'barcode')}
-          onPrintPriceTag={(variant) => handlePrint(variant, openProduct.name, 'hangTag')}
+          onPrintBarcode={(variant, copies) => handlePrint(variant, openProduct.name, 'barcode', copies)}
+          onPrintPriceTag={(variant, copies) => handlePrint(variant, openProduct.name, 'hangTag', copies)}
           onOpenUnits={(variant) => setUnitsTarget({ variant, productName: openProduct.name })}
           onOpenRecipe={sectorKey === 'cafe_restaurant' ? (variant) => setRecipeTarget({ variant, productName: openProduct.name }) : null}
         />

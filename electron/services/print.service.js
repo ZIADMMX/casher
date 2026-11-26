@@ -503,6 +503,16 @@ function buildBarcodeLabelHtml(variant) {
   const color = escapeHtml(variant.color || '');
   const price = escapeHtml(variant.selling_price ?? variant.sellingPrice ?? '');
   const safeBarcode = escapeHtml(code);
+  // One label per piece: the owner prints as many as arrived. Each label is its own page for a roll printer.
+  const copies = Math.min(Math.max(Math.trunc(Number(variant.copies)) || 1, 1), 500);
+  const label = `
+    <div class="label ${isHangTag ? 'hang-tag' : ''}">
+      <div class="p-name">${productName}</div>
+      <div class="p-meta">${size}${size && color ? ' · ' : ''}${color}</div>
+      <svg class="barcode" data-value="${safeBarcode}"></svg>
+      ${isHangTag ? '<div class="tag-title">السعر</div>' : ''}
+      <div class="p-price">${price} ج.م</div>
+    </div>`;
 
   return `
   <html dir="rtl" lang="ar">
@@ -516,22 +526,19 @@ function buildBarcodeLabelHtml(variant) {
       .p-price { font-size: ${isHangTag ? '24px' : '13px'}; font-weight: bold; margin-top: 6px; }
       svg { width: 100%; }
       .hang-tag { border: 1px solid #111; height: 100%; padding: 4mm 2mm; }
+      .label { page-break-after: always; }
+      .label:last-child { page-break-after: auto; }
       .tag-title { font-size: 10px; margin-top: 7px; }
     </style>
     <script>${jsbarcodeCode}</script>
   </head>
   <body>
-    <div class="${isHangTag ? 'hang-tag' : ''}">
-      <div class="p-name">${productName}</div>
-      <div class="p-meta">${size}${size && color ? ' · ' : ''}${color}</div>
-      <svg id="barcode" data-value="${safeBarcode}"></svg>
-      ${isHangTag ? '<div class="tag-title">السعر</div>' : ''}
-      <div class="p-price">${price} ج.م</div>
-    </div>
+    ${label.repeat(copies)}
     <script>
       try {
-        const barcodeValue = document.getElementById('barcode').dataset.value;
-        JsBarcode("#barcode", barcodeValue, { format: "CODE128", displayValue: true, fontSize: ${isHangTag ? '16' : '12'}, height: ${isHangTag ? '55' : '40'} });
+        document.querySelectorAll('.barcode').forEach((node) => {
+          JsBarcode(node, node.dataset.value, { format: "CODE128", displayValue: true, fontSize: ${isHangTag ? '16' : '12'}, height: ${isHangTag ? '55' : '40'} });
+        });
       } catch (err) {
         // logError runs in Node context only; inside the renderer we only have console.
         console.error('[BarcodeGeneration]', err);

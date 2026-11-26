@@ -43,6 +43,7 @@ function getStmts() {
       `),
       decreaseStock: db.prepare('UPDATE product_variants SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?'),
       updateSku: db.prepare('UPDATE product_variants SET sku = ?, barcode = ? WHERE id = ?'),
+      updateSkuOnly: db.prepare('UPDATE product_variants SET sku = ? WHERE id = ?'),
       update: db.prepare(`
         UPDATE product_variants
         SET size = ?, color = ?, purchase_price = ?, selling_price = ?, stock_quantity = ?, low_stock_threshold = ?, barcode = ?
@@ -121,6 +122,10 @@ function updateSku(id, code) {
   getStmts().updateSku.run(code, code, id);
 }
 
+function updateSkuOnly(id, code) {
+  getStmts().updateSkuOnly.run(code, id);
+}
+
 function update(id, data) {
   return getStmts().update.run(
     data.size || null,
@@ -140,5 +145,5 @@ function remove(id) {
 
 module.exports = {
   create, getAll, getActiveStock, getByProductId, getById, getByBarcode, hasTransactionHistory,
-  decreaseStock, updateSku, update, remove,
+  decreaseStock, updateSku, updateSkuOnly, update, remove,
 };

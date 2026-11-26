@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Products and variants
   addProductWithVariant: (data) =>
     invokeRemoteOrLocal('POST', '/api/products/add', 'products:addWithVariant', data, data),
+  addVariantsBulk: (productId, data) => ipcRenderer.invoke('products:addVariantsBulk', { productId, data }),
   addVariantToProduct: (productId, variant) =>
     invokeRemoteOrLocal('POST', '/api/products/add-variant', 'products:addVariant', { productId, variant }, { productId, variant }),
   getAllProductsWithVariants: () =>

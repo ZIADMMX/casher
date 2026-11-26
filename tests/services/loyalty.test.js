@@ -107,6 +107,23 @@ describe('returns', () => {
     expect(points()).toBe(0);
   });
 
+  test('points the customer spent come back with the goods, in proportion and never twice', () => {
+    const sale = Number(db.prepare("INSERT INTO sales (total_amount, discount, payment_method) VALUES (900, 100, 'cash')").run().lastInsertRowid);
+    db.prepare('UPDATE customers SET loyalty_points = 1000 WHERE id = ?').run(customerId);
+    loyalty.recordSale({ customerId, saleId: sale, redeemPoints: 1000, earnBase: 0, paymentMethod: 'cash' }); // 1000 points = 100 EGP off, balance 0
+    expect(points()).toBe(0);
+
+    db.prepare('INSERT INTO returns (sale_id, variant_id, quantity, refund_amount) VALUES (?, 1, 1, 450)').run(sale); // half of the 900 paid
+    loyalty.reverseForReturn(sale, 450);
+    expect(points()).toBe(500);
+    loyalty.reverseForReturn(sale, 450); // same return processed again: nothing new
+    expect(points()).toBe(500);
+
+    db.prepare('INSERT INTO returns (sale_id, variant_id, quantity, refund_amount) VALUES (?, 2, 1, 450)').run(sale);
+    loyalty.reverseForReturn(sale, 450);
+    expect(points()).toBe(1000);
+  });
+
   test('a sale that earned nothing has nothing to reverse', () => {
     expect(loyalty.reverseForReturn(99999, 50)).toBe(0);
   });

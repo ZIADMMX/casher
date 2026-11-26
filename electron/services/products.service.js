@@ -235,6 +235,68 @@ function addVariantToProduct(productId, variantData) {
 }
 
 function updateProduct(productId, data) {
+const MAX_BULK_VARIANTS = 200;
+const optionList = (value, label) => {
+  const raw = Array.isArray(value) ? value : String(value ?? '').split(/[,،\n]+/);
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const text = String(item ?? '').trim();
+    if (!text) continue;
+    if (text.length > 60) throw new Error(`${label} أطول من 60 حرف`);
+    if (!seen.has(text.toLowerCase())) { seen.add(text.toLowerCase()); out.push(text); }
+  }
+  return out;
+};
+
+/**
+ * A garment comes in sizes and colors: one call makes every size x color the product does not have yet
+ * (a missing list means "no size" / "no color"). One price, one cost, one opening stock for each.
+ */
+function addVariantsBulk(productId, data = {}) {
+  const access = requireProductAccess('products.create');
+  const product = productsRepo.getById(Number(productId));
+  if (!product || product.is_active === 0) throw new Error('المنتج غير موجود');
+
+  const sizes = optionList(data.sizes, 'المقاس');
+  const colors = optionList(data.colors, 'اللون');
+  if (!sizes.length && !colors.length) throw new Error('اكتب مقاس أو لون واحد على الأقل');
+  const sellingPrice = Number(data.sellingPrice);
+  if (!Number.isFinite(sellingPrice) || sellingPrice <= 0) throw new Error('سعر المنتج غير صحيح');
+  const stockQuantity = data.stockQuantity == null || data.stockQuantity === '' ? 0 : Number(data.stockQuantity);
+  if (!Number.isSafeInteger(stockQuantity) || stockQuantity < 0) throw new Error('الكمية غير صحيحة');
+  requireOpeningStockRight(stockQuantity);
+  const cost = Number(data.purchasePrice);
+  const purchasePrice = canSeeCost(access.session) && Number.isFinite(cost) && cost >= 0 ? cost : 0;
+
+  const existing = new Set(variantsRepo.getByProductId(product.id)
+    .map((v) => `${String(v.size || '').toLowerCase()}|${String(v.color || '').toLowerCase()}`));
+  const combos = [];
+  for (const size of sizes.length ? sizes : [null]) {
+    for (const color of colors.length ? colors : [null]) {
+      combos.push({ size, color, key: `${String(size || '').toLowerCase()}|${String(color || '').toLowerCase()}` });
+    }
+  }
+  const fresh = combos.filter((c) => !existing.has(c.key));
+  if (fresh.length > MAX_BULK_VARIANTS) throw new Error(`أقصى عدد خيارات في المرة الواحدة ${MAX_BULK_VARIANTS}`);
+
+  const warehouseId = getCurrentWarehouseId();
+  const created = transactionOf(db).wrap(() => fresh.map(({ size, color }) => {
+    const variantId = variantsRepo.create({ productId: product.id, size, color, purchasePrice, sellingPrice, stockQuantity });
+    inventoryRepo.initializeVariantStock(warehouseId, variantId, stockQuantity, access.session.id || null);
+    const sku = generateSku(product.id, variantId, size);
+    variantsRepo.updateSku(variantId, sku);
+    changeLog.record({
+      ...actor(access), productId: product.id, variantId, action: 'variant_add', field: 'option',
+      newValue: [size, color].filter(Boolean).join(' / '),
+    });
+    return { variantId, sku, size, color };
+  }))();
+
+  productsCache.invalidate();
+  return { created: created.length, skipped: combos.length - fresh.length, variants: created };
+}
+
   const access = requireProductAccess('products.edit');
   requireName(data);
   const input = updateProductSchema.validate({ productId, data });
@@ -374,7 +436,10 @@ function updateVariant(variantId, data) {
 
     if ((next.size || null) !== (variant.size || null)) {
       const sku = generateSku(variant.product_id, variant.id, next.size);
-      variantsRepo.updateSku(variant.id, sku);
+      // The barcode follows the code only while it IS the auto code; a manufacturer's barcode is kept.
+      const barcodeIsAuto = !barcode || barcode === variant.sku || barcode === generateBarcode(variant.product_id, variant.id);
+      if (barcodeIsAuto) variantsRepo.updateSku(variant.id, sku);
+      else variantsRepo.updateSkuOnly(variant.id, sku);
     }
     if (next.attributeValues) {
       getEnterpriseService().saveVariantAttributeValues(variant.id, next.attributeValues);
@@ -620,6 +685,7 @@ function getProductByBarcode(barcode) {
 module.exports = {
   addProductWithVariant,
   addVariantToProduct,
+  addVariantsBulk,
   updateProduct,
   deleteProduct,
   updateVariant,

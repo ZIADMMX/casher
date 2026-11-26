@@ -110,11 +110,30 @@ function recordSale({ customerId, saleId, redeemPoints = 0, earnBase = 0, paymen
   return { earned, redeemed: redeemPoints, balance: balance ?? getPoints(customerId) };
 }
 
+// Points the customer spent on this sale come back in the same proportion as the goods returned, so a refund
+// of the discounted price does not also eat the value of the points (they were worth money at the till).
+function restoreRedeemedPoints(saleId) {
+  const redeem = db.prepare("SELECT customer_id, -points AS points FROM loyalty_ledger WHERE sale_id = ? AND reason = 'redeem'").get(saleId);
+  if (!redeem || !(redeem.points > 0)) return 0;
+  const sale = db.prepare('SELECT total_amount, COALESCE(service_charge, 0) AS service_charge FROM sales WHERE id = ?').get(saleId);
+  const goodsPaid = sale ? Number(sale.total_amount) - Number(sale.service_charge) : 0;
+  const refunded = Number(db.prepare('SELECT COALESCE(SUM(refund_amount), 0) AS n FROM returns WHERE sale_id = ?').get(saleId).n) || 0;
+  if (!(goodsPaid > 0) || !(refunded > 0)) return 0;
+  const target = Math.floor(redeem.points * Math.min(1, refunded / goodsPaid));
+  const already = db.prepare("SELECT COALESCE(SUM(points), 0) AS n FROM loyalty_ledger WHERE sale_id = ? AND reason = 'adjust' AND note = ?").get(saleId, RESTORE_NOTE).n;
+  const give = target - already;
+  if (give <= 0) return 0;
+  addLedger(redeem.customer_id, saleId, give, 'adjust', null, RESTORE_NOTE);
+  return give;
+}
+const RESTORE_NOTE = 'استرجاع نقاط مستبدلة من مرتجع';
+
 /**
- * A return takes back the points that sale earned, in the same proportion as the money returned.
- * shortcut: redeemed points are not given back on a return, only the earned ones are taken back.
+ * A return takes back the points that sale earned, and gives back the points that sale spent, each in the same
+ * proportion as the money returned. Points already spent elsewhere stay spent (the balance never goes below zero).
  */
 function reverseForReturn(saleId, refundAmount) {
+  restoreRedeemedPoints(saleId);
   const earn = db.prepare("SELECT customer_id, points, base_amount FROM loyalty_ledger WHERE sale_id = ? AND reason = 'earn'").get(saleId);
   if (!earn || !(earn.base_amount > 0)) return 0;
   const already = db.prepare("SELECT COALESCE(SUM(-points), 0) AS n FROM loyalty_ledger WHERE sale_id = ? AND reason = 'return'").get(saleId).n;

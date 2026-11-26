@@ -14,6 +14,7 @@ describe('customer credit balances', () => {
         id INTEGER PRIMARY KEY, customer_id INTEGER, total_amount REAL, payment_method TEXT
       );
       CREATE TABLE customer_payments (id INTEGER PRIMARY KEY, customer_id INTEGER, amount REAL);
+      CREATE TABLE returns (id INTEGER PRIMARY KEY, sale_id INTEGER, refund_amount REAL, exchange_variant_id INTEGER);
       INSERT INTO customers (id, name) VALUES (1, 'آجل وسداد'), (2, 'كاش فقط'), (3, 'بدون مشتريات'), (4, 'سداد كامل');
       INSERT INTO sales (customer_id, total_amount, payment_method) VALUES
         (1, 100.10, 'credit'), (1, 50.20, 'credit'), (1, 999, 'cash'), (1, 999, 'card'),
@@ -39,6 +40,18 @@ describe('customer credit balances', () => {
     expect(sales[0].id).toBeGreaterThan(sales[1].id);
     expect(Object.keys(sales[0])).toEqual(['id', 'total_amount', 'payment_method', 'due_date', 'created_at']);
     expect(customersRepo.getRecentSales(3)).toEqual([]);
+  });
+
+  test('a returned credit sale lowers the debt; a cash-sale return and an exchange do not', () => {
+    mockDb.exec(`
+      INSERT INTO returns (sale_id, refund_amount, exchange_variant_id) VALUES
+        (1, 40, NULL),    -- credit sale of customer 1: owed 40 less
+        (3, 999, NULL),   -- the cash sale of customer 1: nothing owed on it
+        (2, 50.2, 7);     -- an exchange: the debt stays
+    `);
+    expect(customersRepo.getBalance(1)).toBe(60.25);
+    expect(Object.fromEntries(customersRepo.getBalances().map((r) => [r.id, r.balance]))[1]).toBe(60.25);
+    mockDb.exec('DELETE FROM returns');
   });
 
   test('getBalance returns one customer balance without computing everyone', () => {

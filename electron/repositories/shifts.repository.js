@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 function getCurrentOpenShift(userId = null) {
   if (userId != null) {
@@ -86,21 +87,23 @@ function getShiftLiveTotals(shiftId) {
     WHERE shift_id = ?
   `).get(shiftId);
 
-  // إحصائيات المرتجعات النقدية المستردة من الدرج أثناء الوردية
+  // المرتجعات اللي خرجت فلوسها من الدرج: بس مرتجعات الفواتير النقدية. فاتورة الفيزا بترجع على الفيزا،
+  // وفاتورة الآجل بتنقص من مديونية العميل، فالاتنين مش بيطلعوا من الدرج.
   const refundStats = db.prepare(`
     SELECT
-      COUNT(id) as refund_count,
-      COALESCE(SUM(CASE WHEN exchange_variant_id IS NULL THEN refund_amount ELSE 0 END), 0) as cash_refunds,
-      COALESCE(SUM(refund_amount), 0) as total_refunds,
+      COUNT(r.id) as refund_count,
+      COALESCE(SUM(CASE WHEN r.exchange_variant_id IS NULL AND COALESCE(s.payment_method, 'cash') = 'cash' THEN r.refund_amount ELSE 0 END), 0) as cash_refunds,
+      COALESCE(SUM(r.refund_amount), 0) as total_refunds,
       COALESCE(SUM(
         CASE
-          WHEN exchange_variant_id IS NOT NULL AND exchange_payment_method = 'cash'
-          THEN exchange_price_difference
+          WHEN r.exchange_variant_id IS NOT NULL AND r.exchange_payment_method = 'cash'
+          THEN r.exchange_price_difference
           ELSE 0
         END
       ), 0) as cash_exchange_net
-    FROM returns
-    WHERE shift_id = ?
+    FROM returns r
+    LEFT JOIN sales s ON s.id = r.sale_id
+    WHERE r.shift_id = ?
   `).get(shiftId);
 
   const openingCash = Number(shift.opening_cash || 0);
@@ -152,7 +155,7 @@ function closeShift({ shiftId, actualCash, cashBreakdown, notes, closedByUserId 
   const expected = liveTotals.expectedCash;
   const difference = Math.round((actual - expected) * 100) / 100;
 
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     db.prepare(`
       UPDATE shifts
       SET 
