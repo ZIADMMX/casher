@@ -6,6 +6,8 @@ const variantsRepo = require('../repositories/productVariants.repository');
 const shiftsRepo = require('../repositories/shifts.repository');
 const { requireAuth, getCurrentSession } = require('./auth.service');
 const { resolveModifiers, cleanNote, getCatalog: getAddonCatalog } = require('./modifiers.service');
+const recipesRepo = require('../repositories/recipes.repository');
+const inventoryRepo = require('../repositories/inventory.repository');
 
 const MAX_TABLES = 200;
 
@@ -73,6 +75,41 @@ function getOpenTab(tabId) {
   return tabWithItems(tab.id);
 }
 
+// What leaves the shelf for these lines (a recipe's ingredients, or the item itself; a service: nothing).
+function stockNeeds(lines) {
+  const needs = new Map();
+  for (const line of lines) {
+    const recipe = recipesRepo.getRecipe(Number(line.variantId));
+    const variant = variantsRepo.getById(Number(line.variantId));
+    const parts = recipe.length
+      ? recipe.map((ing) => ({ variantId: ing.ingredient_variant_id, quantity: Math.round(Number(line.quantity) * ing.quantity * 1000) / 1000, label: ing.product_name || ing.sku }))
+      : (variant && !variant.is_service ? [{ variantId: Number(line.variantId), quantity: Number(line.quantity), label: variant.sku }] : []);
+    for (const part of parts) {
+      const current = needs.get(part.variantId) || { quantity: 0, label: part.label };
+      current.quantity += part.quantity;
+      needs.set(part.variantId, current);
+    }
+  }
+  return needs;
+}
+
+// Same stock rule as paying: the kitchen must not cook what the till could not bill later. What is already on
+// this check (unpaid) counts together with the new round.
+function assertStockForRound(tabId, newLines) {
+  const session = getCurrentSession();
+  if (session?.centralRequest) return; // a branch till is checked against its own warehouse by the central server
+  const warehouseId = inventoryRepo.getDefaultWarehouseId();
+  if (!warehouseId) return;
+  const onCheck = tablesRepo.getTabItems(tabId).filter((item) => item.paid_sale_id == null);
+  const needs = stockNeeds([...onCheck.map((item) => ({ variantId: item.variant_id, quantity: item.quantity })), ...newLines]);
+  for (const [variantId, need] of needs) {
+    const available = inventoryRepo.getStockQuantity(warehouseId, variantId);
+    if (available < need.quantity) {
+      throw new Error(`الكمية المتاحة غير كافية للصنف (${need.label || 'الصنف'}). المطلوب: ${need.quantity}، المتاح: ${available}`);
+    }
+  }
+}
+
 // Sends new items to the kitchen as one round. Prices come from the catalog, not the till.
 function sendRound(tabId, items) {
   requireAuth();
@@ -95,6 +132,7 @@ function sendRound(tabId, items) {
     return { variantId, quantity, unitPrice, modifiers, note: cleanNote(item?.note) };
   });
 
+  assertStockForRound(id, lines);
   const roundId = tablesRepo.addRound(id, lines, getCurrentSession()?.id);
 
   try {
@@ -121,7 +159,48 @@ function cancelTab(tabId) {
   return tablesRepo.getTables();
 }
 
+// A wrong order that was sent: a manager takes the line off the check. It is written to the audit log with the reason.
+function voidItem(itemId, reason) {
+  requireAuth();
+  requireOpenShift();
+  const id = positiveId(itemId, 'الصنف');
+  const why = String(reason ?? '').trim().slice(0, 120);
+  if (why.length < 3) throw new Error('اكتب سبب إلغاء الصنف (3 حروف على الأقل)');
+  const item = tablesRepo.getItem(id);
+  if (!item || item.tab_status !== 'open') throw new Error('الحساب ده اتقفل بالفعل');
+  if (item.paid_sale_id != null) throw new Error('الصنف ده اتدفع بالفعل');
+  if (item.voided_at) throw new Error('الصنف ده اتلغى بالفعل');
+  if (!tablesRepo.voidUnpaidItem(id, getCurrentSession()?.id, why).changes) throw new Error('الصنف ده اتدفع أو اتلغى بالفعل');
+  try {
+    const session = getCurrentSession();
+    require('./audit.service').logAction({
+      actionType: 'table_item_voided',
+      title: `إلغاء صنف من حساب طاولة: ${item.product_name || 'صنف'}`,
+      details: `${item.quantity} × ${item.unit_price} ج.م، السبب: ${why}`,
+      amount: Math.round(item.quantity * item.unit_price * 100) / 100,
+      userId: session?.id, username: session?.username, severity: 'warning',
+    });
+  } catch { /* the audit trail must not block the floor */ }
+  return tabWithItems(item.tab_id);
+}
+
+// The guests moved: the whole check goes to another free table.
+function moveTab(tabId, toTableId) {
+  requireAuth();
+  const id = positiveId(tabId, 'رقم الحساب');
+  const toId = positiveId(toTableId, 'رقم الطاولة');
+  const tab = tablesRepo.getTab(id);
+  if (!tab || tab.status !== 'open') throw new Error('الحساب ده اتقفل بالفعل');
+  if (tab.table_id === toId) throw new Error('الحساب على الطاولة دي بالفعل');
+  if (!tablesRepo.getTable(toId)) throw new Error('الطاولة غير موجودة');
+  if (tablesRepo.getOpenTabForTable(toId)) throw new Error('الطاولة دي عليها حساب مفتوح');
+  tablesRepo.moveTab(id, toId);
+  return tabWithItems(id);
+}
+
 module.exports = {
+  voidItem,
+  moveTab,
   getTables,
   addTable,
   removeTable,

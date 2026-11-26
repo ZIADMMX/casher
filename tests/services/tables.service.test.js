@@ -291,3 +291,125 @@ test('a split check is paid in parts and the last part frees the table', () => {
   expect(salesService.getSaleById(last.saleId).items.map((i) => i.variant_id)).toEqual([teaLine.variant_id]);
   expect(tablesService.getTables().find((t) => t.id === table.id).tab_id).toBeNull();
 });
+
+describe('restaurant correctness', () => {
+  const stockOf = (variantId) => inventoryRepo.getStockQuantity(inventoryRepo.getDefaultWarehouseId(), variantId);
+  const setStock = (variantId, qty) => {
+    mockDb.prepare('UPDATE warehouse_stock SET quantity = ? WHERE variant_id = ?').run(qty, variantId);
+    mockDb.prepare('UPDATE product_variants SET stock_quantity = ? WHERE id = ?').run(qty, variantId);
+  };
+  const freshTable = (name) => tablesService.addTable(name).find((t) => t.name === name);
+
+  test('the kitchen board keeps an unserved order past midnight (24 hours), then drops it', () => {
+    const table = freshTable('طاولة منتصف الليل');
+    const tab = tablesService.openTab(table.id);
+    const sent = tablesService.sendRound(tab.id, [{ variantId: teaId, quantity: 1 }]);
+    const roundOf = () => kitchenService.getKitchenOrders().find((o) => o.round_id === sent.roundId);
+
+    mockDb.prepare("UPDATE table_tab_rounds SET created_at = datetime('now', '-23 hours') WHERE id = ?").run(sent.roundId);
+    expect(roundOf()).toBeTruthy();
+    expect(kitchenService.updateKitchenOrderStatus({ roundId: sent.roundId, status: 'preparing' }).kitchen_status).toBe('preparing');
+
+    mockDb.prepare("UPDATE table_tab_rounds SET created_at = datetime('now', '-25 hours') WHERE id = ?").run(sent.roundId);
+    expect(roundOf()).toBeUndefined();
+  });
+
+  test('stock is checked when the round is sent, counting what is already on the check', () => {
+    const table = freshTable('طاولة المخزون');
+    const tab = tablesService.openTab(table.id);
+    setStock(teaId, 3);
+    expect(() => tablesService.sendRound(tab.id, [{ variantId: teaId, quantity: 4 }])).toThrow('الكمية المتاحة غير كافية');
+    tablesService.sendRound(tab.id, [{ variantId: teaId, quantity: 2 }]);
+    expect(() => tablesService.sendRound(tab.id, [{ variantId: teaId, quantity: 2 }])).toThrow('المطلوب: 4، المتاح: 3');
+    tablesService.sendRound(tab.id, [{ variantId: teaId, quantity: 1 }]);
+    setStock(teaId, 20);
+  });
+
+  test('a recipe item is checked against its ingredients', () => {
+    const sugarId = makeVariant('سكر', 1);
+    const sweetTeaId = makeVariant('شاي بسكر', 20);
+    mockDb.prepare('INSERT INTO recipe_items (variant_id, ingredient_variant_id, quantity) VALUES (?, ?, 2)').run(sweetTeaId, sugarId);
+    setStock(sugarId, 3);
+    const tab = tablesService.openTab(freshTable('طاولة الوصفة').id);
+    expect(() => tablesService.sendRound(tab.id, [{ variantId: sweetTeaId, quantity: 2 }])).toThrow(/المطلوب: 4/);
+    expect(tablesService.sendRound(tab.id, [{ variantId: sweetTeaId, quantity: 1 }]).total).toBe(20);
+  });
+
+  test('a manager voids a wrong item with a reason: the check, the kitchen and the sale ignore it, history keeps it', () => {
+    const table = freshTable('طاولة الإلغاء');
+    const tab = tablesService.openTab(table.id);
+    const sent = tablesService.sendRound(tab.id, [{ variantId: burgerId, quantity: 1 }, { variantId: teaId, quantity: 2 }]);
+    const [burgerLine, teaLine] = sent.items;
+
+    expect(() => tablesService.voidItem(burgerLine.id, '')).toThrow('سبب');
+    const after = tablesService.voidItem(burgerLine.id, 'العميل غيّر رأيه');
+    expect(after.total).toBe(30);
+    expect(after.items.map((i) => i.id)).toEqual([teaLine.id]);
+    expect(tablesService.getTables().find((t) => t.id === table.id)).toMatchObject({ tab_total: 30, item_count: 1 });
+    expect(kitchenService.getKitchenOrders().find((o) => o.round_id === sent.roundId).items).toHaveLength(1);
+    expect(mockDb.prepare('SELECT void_reason, voided_at FROM table_tab_items WHERE id = ?').get(burgerLine.id)).toMatchObject({ void_reason: 'العميل غيّر رأيه' });
+    expect(() => tablesService.voidItem(burgerLine.id, 'مرة تانية')).toThrow(/اتلغى|اتدفع/);
+
+    const paid = salesService.createSale({ items: [], paymentMethod: 'cash', tableTabId: tab.id });
+    expect(paid).toMatchObject({ totalAmount: 30, tabClosed: true });
+    expect(() => tablesService.voidItem(teaLine.id, 'بعد الدفع')).toThrow('اتقفل');
+  });
+
+  test('a paid line cannot be voided, and a round with every line voided leaves the kitchen board', () => {
+    const tab = tablesService.openTab(freshTable('طاولة الدفع').id);
+    const sent = tablesService.sendRound(tab.id, [{ variantId: burgerId, quantity: 1 }, { variantId: teaId, quantity: 1 }]);
+    salesService.createSale({ items: [], paymentMethod: 'cash', tableTabId: tab.id, tabItemIds: [sent.items[0].id] });
+    expect(() => tablesService.voidItem(sent.items[0].id, 'بعد الدفع')).toThrow('اتدفع');
+    tablesService.voidItem(sent.items[1].id, 'غلط');
+    // the paid burger is still a line of that round: only a round with nothing left leaves the board
+    expect(kitchenService.getKitchenOrders().find((o) => o.round_id === sent.roundId).items).toHaveLength(1);
+
+    const solo = tablesService.openTab(freshTable('طاولة الإلغاء الكامل').id);
+    const round = tablesService.sendRound(solo.id, [{ variantId: teaId, quantity: 1 }]);
+    tablesService.voidItem(round.items[0].id, 'غلط');
+    expect(kitchenService.getKitchenOrders().some((o) => o.round_id === round.roundId)).toBe(false);
+  });
+
+  test('moving a check goes to a free table only', () => {
+    const a = freshTable('طاولة أ');
+    const b = freshTable('طاولة ب');
+    const c = freshTable('طاولة ج');
+    const tabA = tablesService.openTab(a.id);
+    tablesService.openTab(b.id);
+    tablesService.sendRound(tabA.id, [{ variantId: teaId, quantity: 1 }]);
+    expect(() => tablesService.moveTab(tabA.id, b.id)).toThrow('عليها حساب مفتوح');
+    expect(() => tablesService.moveTab(tabA.id, a.id)).toThrow('بالفعل');
+    expect(() => tablesService.moveTab(tabA.id, 99999)).toThrow('غير موجودة');
+    const moved = tablesService.moveTab(tabA.id, c.id);
+    expect(moved.table_name).toBe('طاولة ج');
+    const floor = tablesService.getTables();
+    expect(floor.find((t) => t.id === a.id).tab_id).toBeNull();
+    expect(floor.find((t) => t.id === c.id).tab_id).toBe(tabA.id);
+  });
+
+  test('a seated reservation is completed when its check is paid', () => {
+    require('../../electron/database/migrations/reservations').ensureReservations(mockDb);
+    const reservations = require('../../electron/services/reservations.service');
+    const table = freshTable('طاولة الحجز');
+    const d = new Date(Date.now() + 3600000);
+    const pad = (n) => String(n).padStart(2, '0');
+    const at = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const booking = reservations.createReservation({ guest_name: 'ضيف', party_size: 2, reserved_at: at, table_id: table.id });
+    const { tab } = reservations.seatReservation(booking.id);
+    tablesService.sendRound(tab.id, [{ variantId: teaId, quantity: 1 }]);
+    expect(mockDb.prepare('SELECT status FROM table_reservations WHERE id = ?').get(booking.id).status).toBe('seated');
+    salesService.createSale({ items: [], paymentMethod: 'cash', tableTabId: tab.id });
+    expect(mockDb.prepare('SELECT status FROM table_reservations WHERE id = ?').get(booking.id).status).toBe('completed');
+  });
+});
+
+test('an item of a station with no printer goes to the main kitchen instead of being lost', () => {
+  const kitchenTicket = require('../../electron/services/kitchenTicket.service');
+  const stations = [{ name: 'بار', printer: '', categoryIds: [7] }, { name: 'شواية', printer: 'GRILL', categoryIds: [8] }];
+  const items = [{ category_id: 7, product_name: 'عصير' }, { category_id: 8, product_name: 'كباب' }, { category_id: 9, product_name: 'سلطة' }];
+  const groups = kitchenTicket.splitByStation(items, stations, 'KITCHEN');
+  expect(groups.map((g) => [g.stationName, g.printer, g.items.map((i) => i.product_name)])).toEqual([
+    [null, 'KITCHEN', ['عصير', 'سلطة']],
+    ['شواية', 'GRILL', ['كباب']],
+  ]);
+});

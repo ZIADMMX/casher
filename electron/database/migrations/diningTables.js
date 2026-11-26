@@ -121,4 +121,12 @@ function allowSplitPayments(database) {
   database.exec(TAB_ITEMS_GUARD_SQL);
 }
 
-module.exports = { ensureDiningTables, allowSplitPayments, DINING_TABLES_SQL: SQL };
+// A manager can void a line that was sent by mistake: the line stays (history), marked with who, when and why.
+function allowVoidedItems(database) {
+  const { addColumnIfMissing } = require('./helpers');
+  addColumnIfMissing('table_tab_items', 'voided_at', 'DATETIME', database);
+  addColumnIfMissing('table_tab_items', 'void_reason', 'TEXT', database);
+  addColumnIfMissing('table_tab_items', 'voided_by', 'INTEGER', database);
+}
+
+module.exports = { ensureDiningTables, allowSplitPayments, allowVoidedItems, DINING_TABLES_SQL: SQL };

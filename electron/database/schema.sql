@@ -2032,6 +2032,9 @@ CREATE TABLE IF NOT EXISTS table_tab_items (
     modifiers TEXT,
     note TEXT,
     paid_sale_id INTEGER,                -- the sale that paid this line (split checks)
+    voided_at DATETIME,                  -- taken off the check by a manager (the line itself stays as history)
+    void_reason TEXT,
+    voided_by INTEGER,
     FOREIGN KEY (tab_id) REFERENCES table_tabs(id),
     FOREIGN KEY (round_id) REFERENCES table_tab_rounds(id),
     FOREIGN KEY (variant_id) REFERENCES product_variants(id)

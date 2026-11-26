@@ -15,7 +15,7 @@ function getOrders() {
       FROM sales s
       LEFT JOIN users u ON u.id = s.user_id
       WHERE s.order_mode IS NOT NULL
-        AND date(s.created_at, 'localtime') = date('now', 'localtime')
+        AND s.created_at >= datetime('now', '-24 hours')
         -- A paid table check: its rounds are on the board instead.
         AND NOT EXISTS (SELECT 1 FROM table_tabs tab WHERE tab.sale_id = s.id)
         AND NOT EXISTS (SELECT 1 FROM table_tab_items i WHERE i.paid_sale_id = s.id)
@@ -50,7 +50,7 @@ function getOrderState(saleId) {
     SELECT s.id, COALESCE(s.kitchen_status, 'new') AS kitchen_status
     FROM sales s
     WHERE s.id = ? AND s.order_mode IS NOT NULL
-      AND date(s.created_at, 'localtime') = date('now', 'localtime')
+      AND s.created_at >= datetime('now', '-24 hours')
   `).get(saleId);
 }
 

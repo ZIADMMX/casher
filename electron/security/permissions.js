@@ -192,6 +192,7 @@ function getPermissionForChannel(channel, args = []) {
   }
   if (resource === 'tables') {
     if (action === 'addTable' || action === 'removeTable') return 'settings.manage';
+    if (action === 'voidItem') return 'pos.refund'; // taking a sent item off a check is a manager's call
     return isReadAction(action) ? 'pos.view' : 'pos.sell';
   }
   if (resource === 'returns') return 'pos.refund';

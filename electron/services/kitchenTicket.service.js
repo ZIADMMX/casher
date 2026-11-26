@@ -36,12 +36,13 @@ function stationFor(item, stations) {
 }
 
 // [{ stationName, printer, items }] in station order, main kitchen first; empty groups dropped.
+// A station with no printer of its own sends its items to the main kitchen printer: nothing is left unprinted.
 function splitByStation(items, stations, kitchenPrinter) {
   const groups = [{ stationName: null, printer: kitchenPrinter || '', items: [] }]
     .concat(stations.map((station) => ({ stationName: station.name, printer: station.printer, items: [] })));
   for (const item of items) {
     const station = stationFor(item, stations);
-    groups[station ? stations.indexOf(station) + 1 : 0].items.push(item);
+    groups[station && station.printer ? stations.indexOf(station) + 1 : 0].items.push(item);
   }
   return groups.filter((group) => group.items.length > 0);
 }

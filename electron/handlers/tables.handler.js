@@ -10,6 +10,8 @@ function registerTablesHandlers() {
   safeHandle('tables:getOpenTab', (_event, tabId) => tablesService.getOpenTab(tabId));
   safeHandle('tables:sendRound', (_event, { tabId, items } = {}) => tablesService.sendRound(tabId, items));
   safeHandle('tables:cancelTab', (_event, tabId) => tablesService.cancelTab(tabId));
+  safeHandle('tables:voidItem', (_event, payload) => tablesService.voidItem(payload?.itemId, payload?.reason));
+  safeHandle('tables:moveTab', (_event, payload) => tablesService.moveTab(payload?.tabId, payload?.toTableId));
   safeHandle('tables:getReservations', (_event, date) => reservations.listReservations(date));
   safeHandle('tables:getUpcomingReservations', () => reservations.getUpcomingByTable());
   safeHandle('tables:createReservation', (_event, data) => reservations.createReservation(data));

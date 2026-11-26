@@ -54,7 +54,7 @@ const {
 const { migrateIntelligenceTables } = require('./intelligence');
 const { ensureSalesLedgerGuards, backfillSaleItemCosts } = require('./salesLedger');
 const { ensureKitchenLedger } = require('./kitchenLedger');
-const { ensureDiningTables, allowSplitPayments } = require('./diningTables');
+const { ensureDiningTables, allowSplitPayments, allowVoidedItems } = require('./diningTables');
 const { ensureRecipes } = require('./recipes');
 const { ensureEInvoice } = require('./einvoice');
 const { ensurePrivacyConsent } = require('./privacy');
@@ -502,6 +502,7 @@ function runAllMigrations(dbInstance = db) {
   ensureLoyalty(dbInstance);
   ensureReservations(dbInstance);
   ensureDeliveryOrders(dbInstance);
+  allowVoidedItems(dbInstance);
   ensureWarrantyClaims(dbInstance);
   ensureGymTraining(dbInstance);
   ensureAutoWorkshop(dbInstance);

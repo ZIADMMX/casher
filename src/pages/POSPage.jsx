@@ -43,7 +43,7 @@ import { applyModifiers, lineKey, parseAddonCatalog } from '../utils/cartModifie
 import ModifiersModal from '../components/pos/ModifiersModal.jsx';
 import DeliveryInfoBar from '../components/pos/DeliveryInfoBar.jsx';
 import SplitBillModal from '../components/pos/SplitBillModal.jsx';
-import WorkshopTicketModal from '../components/pos/WorkshopTicketModal.jsx';
+import TabToolsModal from '../components/pos/TabToolsModal.jsx';
 
 const EMPTY_DELIVERY = { name: '', phone: '', address: '' };
 
@@ -85,6 +85,7 @@ function POSPage({ onNavigate }) {
   const [workshopTicket, setWorkshopTicket] = useState(null);
   // Split check: the lines being paid now (null = everything still unpaid).
   const [payingItemIds, setPayingItemIds] = useState(null);
+  const [showTabTools, setShowTabTools] = useState(false);
   const [showSplitModal, setShowSplitModal] = useState(false);
   // While a table check is being paid the cart mirrors the check, so it can't be edited.
   const cartLocked = Boolean(activeTab && payingTab);
@@ -1271,6 +1272,13 @@ function POSPage({ onNavigate }) {
           customers={posCustomers}
           selectedCustomerId={selectedCustomerId}
           setSelectedCustomerId={setSelectedCustomerId}
+      <TabToolsModal
+        tab={showTabTools ? activeTab : null}
+        canVoid={hasPermission(posSessionUser, 'pos.refund')}
+        onChanged={(tab) => setActiveTab(tab)}
+        onClose={() => setShowTabTools(false)}
+      />
+
           activeSubscription={activeSubscription}
           useSubscriptionCredit={useSubscriptionCredit}
           setUseSubscriptionCredit={setUseSubscriptionCredit}
