@@ -1,5 +1,6 @@
 // Lawyer time logs per case.
 const { db } = require('../../database/db');
+const { localIso } = require('../../utils/localDate');
 
 function getTimeLogsByCaseId(caseId) {
   return db.prepare(`
@@ -31,7 +32,7 @@ function createTimeLog(data) {
     hourlyRate,
     totalAmount,
     data.activity_description,
-    data.date || new Date().toISOString().split('T')[0],
+    data.date || localIso(),
     data.is_billed ? 1 : 0
   );
 

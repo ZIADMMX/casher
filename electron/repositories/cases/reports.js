@@ -2,9 +2,10 @@
 const { db } = require('../../database/db');
 const { getAllUpcomingSessions } = require('./sessions');
 const { getUpcomingDeadlines } = require('./tasks');
+const { localIso } = require('../../utils/localDate');
 
 function getDailyDocket(targetDate = null) {
-  const d = targetDate || new Date().toISOString().split('T')[0];
+  const d = targetDate || localIso();
   return db.prepare(`
     SELECT 
       s.*,

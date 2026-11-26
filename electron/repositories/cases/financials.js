@@ -1,5 +1,7 @@
 // Case deposits, expenses and receipts.
 const { db } = require('../../database/db');
+const { transactionOf } = require('../../database/transaction');
+const { localTimestamp } = require('../../utils/localDate');
 
 function getFinancialsByCaseId(caseId) {
   return db.prepare(`
@@ -37,7 +39,7 @@ function createFinancial(data) {
       data.case_id,
       data.type,
       Number(data.amount),
-      data.date || new Date().toISOString(),
+      data.date || localTimestamp(),
       data.description || null,
       data.paid_by_client !== undefined ? (data.paid_by_client ? 1 : 0) : 1,
       data.receipt_number || null,
@@ -47,7 +49,7 @@ function createFinancial(data) {
     if (data.type === 'fee_payment') {
       db.prepare(`
         UPDATE legal_cases
-        SET paid_amount = paid_amount + ?,
+        SET paid_amount = ROUND(paid_amount + ?, 2),
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(Number(data.amount), data.case_id);
@@ -85,7 +87,7 @@ function updateFinancial(id, data) {
     if (feeDifference) {
       db.prepare(`
         UPDATE legal_cases
-        SET paid_amount = MAX(0, paid_amount + ?),
+        SET paid_amount = ROUND(MAX(0, paid_amount + ?), 2),
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(feeDifference, previous.case_id);
@@ -103,7 +105,7 @@ function deleteFinancial(id) {
     if (record.type === 'fee_payment') {
       db.prepare(`
         UPDATE legal_cases
-        SET paid_amount = MAX(0, paid_amount - ?),
+        SET paid_amount = ROUND(MAX(0, paid_amount - ?), 2),
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(record.amount, record.case_id);

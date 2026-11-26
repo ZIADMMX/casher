@@ -1,3 +1,4 @@
+const { localTimestamp } = require('../utils/localDate');
 const casesRepo = require('../repositories/cases.repository');
 const caseDocumentsService = require('./caseDocuments.service');
 const NotificationsService = require('./notifications.service');
@@ -205,6 +206,11 @@ function updateLegalClientProfile(customerId, profile) {
   if (merged.national_id && !/^\d{14}$/.test(merged.national_id)) {
     throw new Error('الرقم القومي لازم يكون ١٤ رقم');
   }
+  for (const key of ['fee_amount', 'first_payment']) {
+    if (merged[key] !== undefined && (!Number.isFinite(Number(merged[key])) || Number(merged[key]) < 0)) {
+      throw new Error('مبلغ الأتعاب غير صالح');
+    }
+  }
   customersRepo.updateLegalProfile(id, JSON.stringify(merged));
   return merged;
 }
@@ -327,6 +333,11 @@ function getSessionById(id) {
   return casesRepo.getSessionById(id);
 }
 
+// A session date is "YYYY-MM-DD" or "YYYY-MM-DD HH:mm" and a real calendar day: anything else breaks the day page and the reminders.
+function isSessionDate(value) {
+  return isValidDate(String(value).slice(0, 10)) && (String(value).length === 10 || isValidDateTime(String(value)));
+}
+
 function createSession(data) {
   if (!data.case_id) {
     throw new Error('معرف القضية مطلوب لتسجيل الجلسة');
@@ -334,12 +345,17 @@ function createSession(data) {
   if (!data.session_date) {
     throw new Error('تاريخ الجلسة مطلوب');
   }
+  if (!isSessionDate(data.session_date)) throw new Error('تاريخ الجلسة غير صالح');
+  if (data.next_session_date && !isSessionDate(data.next_session_date)) throw new Error('تاريخ الجلسة القادمة غير صالح');
+  if (!casesRepo.getCaseById(data.case_id)) throw new Error('ملف القضية غير موجود');
 
   return casesRepo.createSession(data);
 }
 
 function updateSession(id, data) {
   if (!id) throw new Error('معرف الجلسة مطلوب');
+  if (data?.session_date && !isSessionDate(data.session_date)) throw new Error('تاريخ الجلسة غير صالح');
+  if (data?.next_session_date && !isSessionDate(data.next_session_date)) throw new Error('تاريخ الجلسة القادمة غير صالح');
   return casesRepo.updateSession(id, data);
 }
 
@@ -411,10 +427,11 @@ function recordSessionOutcome(sessionId, data = {}, userSession = {}) {
 }
 
 // Two days before the hearing, so the task shows up on the day page in time.
+// Stored like every other due date: local time with no "Z" (a UTC string fails the task edit check).
 function preparationDueDate(nextSessionDate) {
   const due = new Date(`${nextSessionDate.slice(0, 10)}T09:00:00`);
   due.setDate(due.getDate() - 2);
-  return due.toISOString();
+  return localTimestamp(due);
 }
 
 function deleteSession(id) {
@@ -486,8 +503,15 @@ function computeDeadlineDueAt(startDate, days) {
   return `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T23:59:00`;
 }
 
+// Rows saved before this fix carry a UTC "...Z" time; read them back as the local time they mean.
+function toLocalStamp(value) {
+  return typeof value === 'string' && /(Z|[+-]d{2}:?d{2})$/.test(value) && !Number.isNaN(Date.parse(value)) ? localTimestamp(new Date(value)) : value;
+}
+
 function normalizeTaskData(data, existing = {}) {
   const task = { ...existing, ...data };
+  task.due_at = toLocalStamp(task.due_at);
+  task.reminder_at = toLocalStamp(task.reminder_at);
   if (typeof task.title !== 'string' || !task.title.trim()) {
     throw new Error('عنوان المهمة مطلوب');
   }
@@ -687,9 +711,12 @@ function getFinancialsByCaseId(caseId) {
   return casesRepo.getFinancialsByCaseId(caseId);
 }
 
+const FINANCIAL_TYPES = ['retainer_deposit', 'court_fee', 'expert_fee', 'announcement_fee', 'fee_payment', 'other_expense'];
+
 function createFinancial(data) {
   if (!data.case_id) throw new Error('معرف القضية مطلوب');
   if (!data.type) throw new Error('نوع الحركة المالية مطلوب');
+  if (!FINANCIAL_TYPES.includes(data.type)) throw new Error('نوع الحركة المالية غير صحيح');
   if (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) {
     throw new Error('المبلغ يجب أن يكون أكبر من الصفر');
   }
@@ -704,6 +731,7 @@ function deleteFinancial(id) {
 
 function updateFinancial(id, data) {
   if (!id) throw new Error('معرف الحركة المالية مطلوب');
+  if (Object.hasOwn(data, 'type') && !FINANCIAL_TYPES.includes(data.type)) throw new Error('نوع الحركة المالية غير صحيح');
   if (Object.hasOwn(data, 'amount') && (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0)) {
     throw new Error('المبلغ يجب أن يكون أكبر من الصفر');
   }

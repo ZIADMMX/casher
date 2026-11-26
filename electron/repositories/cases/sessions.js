@@ -42,7 +42,7 @@ function getAllUpcomingSessions(filters = {}) {
     query += ` AND date(s.session_date) >= date(?)`;
     params.push(startDate);
   } else {
-    query += ` AND date(s.session_date) >= date('now')`;
+    query += ` AND date(s.session_date) >= date('now', 'localtime')`;
   }
 
   if (endDate) {

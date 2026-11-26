@@ -27,3 +27,8 @@ function addMonthsIso(iso, months) {
 }
 
 module.exports = { localIso, parseLocalIso, addDaysIso, addMonthsIso };
+
+// "YYYY-MM-DDTHH:mm:ss" in local time: the same shape the screens' datetime fields send, with no "Z" to mis-parse.
+const localTimestamp = (d = new Date()) => `${localIso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+module.exports.localTimestamp = localTimestamp;
