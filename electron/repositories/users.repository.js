@@ -1,5 +1,9 @@
 const { db } = require('../database/db');
 
+function setBranch(id, branchId) {
+  return db.prepare('UPDATE users SET branch_id = ? WHERE id = ?').run(branchId, id);
+}
+
 function getByUsername(username) {
   const clean = username ? username.trim() : '';
   return db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(clean);
@@ -48,7 +52,7 @@ function getAll() {
     SELECT
       u.id, u.username, u.role, u.system_role_key, u.full_name, u.first_name, u.last_name, u.phone, u.email,
       u.job_title, u.specialty, u.working_hours, u.profile_image, u.pay_type, u.pay_amount,
-      u.commission_rate, u.notes, u.is_active, u.created_at, u.scheduled_start, u.scheduled_end,
+      u.commission_rate, u.notes, u.is_active, u.created_at, u.scheduled_start, u.scheduled_end, u.branch_id,
       EXISTS(
         SELECT 1 FROM attendance_records a
         WHERE a.user_id = u.id
@@ -248,6 +252,7 @@ function clearForcePasswordChange(id) {
 }
 
 module.exports = {
+  setBranch,
   getByUsername,
   getById,
   getAdmin,

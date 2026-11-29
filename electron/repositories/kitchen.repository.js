@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const { parseModifiers } = require('../services/modifiers.service');
 
 // Delivered orders stay on the board for a while, then drop off.
@@ -68,7 +69,7 @@ function getLastChange(saleId) {
 // Moves one order and records the move, all or nothing. The update only
 // applies if the order is still in `fromStatus`, so two screens can't both win.
 function moveOrder(saleId, fromStatus, toStatus, userId) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const result = db.prepare(`
       UPDATE sales SET kitchen_status = ?
       WHERE id = ? AND order_mode IS NOT NULL AND COALESCE(kitchen_status, 'new') = ?

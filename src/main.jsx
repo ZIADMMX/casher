@@ -8,10 +8,9 @@ import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/700.css';
 import App from './App.jsx';
 import './styles/index.css';
+import './styles/fox-modal.css';
 import './styles/sector-gym.css';
 import './styles/sector-workshop.css';
-import './styles/sector-dental.css';
-import './styles/dental-shell.css';
 // Redux & TanStack Query providers
 import { Provider } from 'react-redux';
 import { store } from './app/store';

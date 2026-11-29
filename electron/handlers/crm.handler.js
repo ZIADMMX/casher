@@ -8,6 +8,7 @@ const { readTableFile } = require('../services/excel.util');
 const { exportToExcelOrCsv } = require('../services/export.service');
 const crmAttachments = require('../services/crmAttachments.service');
 const dailyMessages = require('../services/dailyMessages.service');
+const { recordAudit } = require('../repositories/crm/audit');
 
 function registerCRMHandlers() {
   const userId = () => authService.getCurrentSession()?.id || null;
@@ -73,7 +74,7 @@ function registerCRMHandlers() {
     )
   ));
   safeHandle('crm:updateLeadStatus', (event, data) => (
-    advancedCRM.updateLeadStatus(data.leadId, data.status, userId())
+    advancedCRM.updateLeadStatus(data?.leadId, data?.status, userId())
   ));
   safeHandle('crm:convertLead', (event, leadId) => advancedCRM.convertLead(leadId, userId()));
   safeHandle('crm:getPipelineStages', () => advancedCRM.getPipelineStages());
@@ -89,12 +90,12 @@ function registerCRMHandlers() {
   safeHandle('crm:getActivities', (event, filters) => advancedCRM.getActivities(filters));
   safeHandle('crm:createActivity', (event, data) => advancedCRM.createActivity(data, userId()));
   safeHandle('crm:completeActivity', (event, activityId) => advancedCRM.completeActivity(activityId, userId()));
-  safeHandle('crm:getNotes', (event, { recordType, recordId }) => advancedCRM.getNotes(recordType, recordId));
+  safeHandle('crm:getNotes', (event, { recordType, recordId } = {}) => advancedCRM.getNotes(recordType, recordId));
   safeHandle('crm:createNote', (event, data) => advancedCRM.createNote(data, userId()));
-  safeHandle('crm:getAttachments', (event, { recordType, recordId }) => (
+  safeHandle('crm:getAttachments', (event, { recordType, recordId } = {}) => (
     crmAttachments.getAttachments(recordType, recordId)
   ));
-  safeHandle('crm:selectAttachment', async (event, { recordType, recordId }) => {
+  safeHandle('crm:selectAttachment', async (event, { recordType, recordId } = {}) => {
     const result = await dialog.showOpenDialog({
       title: 'إرفاق ملف بسجل CRM',
       filters: [{
@@ -109,15 +110,15 @@ function registerCRMHandlers() {
   });
   safeHandle('crm:openAttachment', (event, attachmentId) => crmAttachments.openAttachment(attachmentId));
   safeHandle('crm:setTags', (event, data) => advancedCRM.setTags(data, userId()));
-  safeHandle('crm:getTags', (event, { recordType, recordId }) => advancedCRM.getTags(recordType, recordId));
+  safeHandle('crm:getTags', (event, { recordType, recordId } = {}) => advancedCRM.getTags(recordType, recordId));
   safeHandle('crm:getSavedFilters', (event, entityType) => (
     advancedCRM.getSavedFilters(entityType, userId())
   ));
   safeHandle('crm:saveFilter', (event, data) => advancedCRM.saveFilter(data, userId()));
-  safeHandle('crm:getAuditLog', (event, { entityType, entityId }) => (
+  safeHandle('crm:getAuditLog', (event, { entityType, entityId } = {}) => (
     advancedCRM.getAuditLog(entityType, entityId)
   ));
-  safeHandle('crm:setConsent', (event, { customerId, ...consent }) => (
+  safeHandle('crm:setConsent', (event, { customerId, ...consent } = {}) => (
     advancedCRM.setConsent(customerId, consent, userId())
   ));
   safeHandle('crm:getCustomerRelationships', (event, customerId) => (
@@ -140,13 +141,13 @@ function registerCRMHandlers() {
     authService.requireAdmin();
     return advancedCRM.deleteCustomField(fieldId);
   });
-  safeHandle('crm:reorderCustomFields', (event, { entityType, orderedIds }) => (
+  safeHandle('crm:reorderCustomFields', (event, { entityType, orderedIds } = {}) => (
     advancedCRM.reorderCustomFields(entityType, orderedIds)
   ));
   safeHandle('crm:setCustomFieldValues', (event, data) => (
-    advancedCRM.setCustomFieldValues(data.entityType, data.recordId, data.values, userId())
+    advancedCRM.setCustomFieldValues(data?.entityType, data?.recordId, data?.values, userId())
   ));
-  safeHandle('crm:getCustomFieldValues', (event, { entityType, recordId }) => (
+  safeHandle('crm:getCustomFieldValues', (event, { entityType, recordId } = {}) => (
     advancedCRM.getCustomFieldValues(entityType, recordId)
   ));
   safeHandle('crm:getAutomationRules', () => advancedCRM.getAutomationRules());
@@ -235,6 +236,7 @@ function registerCRMHandlers() {
     } else {
       throw new Error('نوع بيانات التصدير غير مدعوم');
     }
+    recordAudit('export', 0, 'records_exported', { entityType, rows: rows.length }, userId());
     return exportToExcelOrCsv(rows, sheetName, fileName);
   });
 }

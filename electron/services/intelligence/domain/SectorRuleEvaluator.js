@@ -172,96 +172,9 @@ class SectorRuleEvaluator {
   }
 
   /**
-   * Evaluate a dental clinic operation (medical allergies, materials & carpules consumption, pregnancy radiation)
-   * @param {Object} data
-   * @param {string} [data.procedureName]
-   * @param {number} [data.materialCost]
-   * @param {number} [data.carpulesUsed]
-   * @param {number} [data.chargedPrice]
-   * @param {number} [data.labCost]
-   * @param {Array<string>} [data.allergies] Known patient allergies
-   * @param {Array<string>} [data.prescribedDrugs] Drugs being prescribed or administered
-   * @param {boolean} [data.isPregnant] Whether the patient is pregnant
-   * @param {boolean} [data.isRadiology] Whether taking panoramic/cone beam x-ray
-   */
-  evaluateDentalOperation({
-    procedureName = '',
-    materialCost = 0,
-    carpulesUsed = 0,
-    chargedPrice = 0,
-    labCost = 0,
-    allergies = [],
-    prescribedDrugs = [],
-    isPregnant = false,
-    isRadiology = false,
-  } = {}) {
-    const warnings = [];
-
-    // 1. Critical Clinical Allergy Alert
-    const allergyList = Array.isArray(allergies) ? allergies.map((a) => String(a).toLowerCase()) : [];
-    const drugList = Array.isArray(prescribedDrugs) ? prescribedDrugs.map((d) => String(d).toLowerCase()) : [];
-
-    const hasPenicillinAllergy = allergyList.some(
-      (a) => a.includes('بنسلين') || a.includes('penicillin') || a.includes('amoxicillin')
-    );
-    if (hasPenicillinAllergy) {
-      const givingPenicillin = drugList.some(
-        (d) =>
-          d.includes('بنسلين') ||
-          d.includes('penicillin') ||
-          d.includes('أوجمنتين') ||
-          d.includes('augmentin') ||
-          d.includes('amox')
-      );
-      if (givingPenicillin) {
-        warnings.push({
-          code: 'PENICILLIN_ALLERGY_CONTRAINDICATION',
-          severity: 'high',
-          message: 'تحذير طبي حرج: المريض لديه حساسية مسجلة من البنسلين! يحظر وصف مشتقات الأموكسيسيلين/الأوجمنتين.',
-        });
-      }
-    }
-
-    // 2. Pregnancy & Radiation Safety
-    if (isPregnant && isRadiology) {
-      warnings.push({
-        code: 'PREGNANCY_RADIATION_WARNING',
-        severity: 'high',
-        message: 'تحذير طبي: المريضة حامل! تجنب الأشعة السينية أو تأكد من استخدام واقي الرصاص (Lead Apron) للضرورة القصوى.',
-      });
-    }
-
-    // 3. Excessive Material / Carpules Check
-    if (carpulesUsed > 3) {
-      warnings.push({
-        code: 'EXCESSIVE_CARPULES',
-        severity: 'medium',
-        message: `تم تسجيل استخدام (${carpulesUsed}) كربولات بنج. تأكد من عدم تجاوز الحد الآمن للجرعة السريرية لجلسة [${procedureName || 'الأسنان'}].`,
-      });
-    }
-
-    // 4. Negative Profit Margin Check
-    const totalCost = Number(materialCost || 0) + Number(labCost || 0);
-    const price = Number(chargedPrice || 0);
-    if (price > 0 && totalCost > price) {
-      warnings.push({
-        code: 'NEGATIVE_PROCEDURE_MARGIN',
-        severity: 'high',
-        message: `تكلفة الخامات والمعمل (${totalCost} ج.م) تتجاوز القيمة المحصلة من المريض (${price} ج.م)!`,
-      });
-    }
-
-    return {
-      isValid: !warnings.some((w) => w.severity === 'high'),
-      hasWarnings: warnings.length > 0,
-      warnings,
-    };
-  }
-
-  /**
    * Master dispatch method based on the active sector
    * 
-   * @param {string} sectorKey e.g. 'salon_barbershop', 'law_firm', 'grocery', 'maintenance'
+   * @param {string} sectorKey e.g. 'salon_barbershop', 'law_firm', 'grocery'
    * @param {string} operationType
    * @param {Object} payload
    */
@@ -277,8 +190,6 @@ class SectorRuleEvaluator {
         return this.evaluateGroceryOperation(payload);
       case 'auto_workshop':
         return this.evaluateWorkshopOperation(payload);
-      case 'maintenance':
-        return this.evaluateDentalOperation(payload);
       default:
         // Retail / generic: basic checks
         return { isValid: true, hasWarnings: false, warnings: [] };

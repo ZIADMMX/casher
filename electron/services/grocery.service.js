@@ -57,6 +57,13 @@ function parseQuickMultiplier(input) {
  * رقم التحقق Checksum [رقم واحد]
  * الإجمالي: 13 رقماً
  */
+// EAN-13 check digit: a code misread by one digit fails here instead of becoming another weight or price.
+function hasValidEan13Check(code) {
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) sum += Number(code[i]) * (i % 2 === 0 ? 1 : 3);
+  return (10 - (sum % 10)) % 10 === Number(code[12]);
+}
+
 function parseScaleBarcode(rawBarcode) {
   if (!rawBarcode || typeof rawBarcode !== 'string') return null;
 
@@ -64,11 +71,14 @@ function parseScaleBarcode(rawBarcode) {
   if (barcode.length !== 13 || !/^\d{13}$/.test(barcode)) {
     return null;
   }
+  if (!hasValidEan13Check(barcode)) return null;
 
   const config = groceryRepo.getScaleConfig();
   const prefix = config ? config.prefix : '20';
   const pluLength = config ? Number(config.plu_length) : 5;
   const encodingType = config ? config.encoding_type : 'weight_grams';
+  // grams / pence by default; a scale that prints 10 g steps or whole pounds sets its own divisor.
+  const divisor = Number(config?.data_divisor) || (encodingType === 'weight_grams' ? 1000 : 100);
 
   // التحقق من أن الباركود يبدأ ببادئة الميزان المعتمدة
   if (!barcode.startsWith(prefix)) {
@@ -91,13 +101,13 @@ function parseScaleBarcode(rawBarcode) {
 
   if (encodingType === 'weight_grams') {
     // تشفير الوزن بالجرام: 500 جرام = 0.500 كجم
-    weightKg = Math.round((dataVal / 1000) * 1000) / 1000;
+    weightKg = Math.round((dataVal / divisor) * 1000) / 1000;
     if (variant && variant.selling_price) {
       totalPrice = Math.round(weightKg * Number(variant.selling_price) * 100) / 100;
     }
   } else {
     // تشفير السعر بالقروش/السنتات: 3550 = 35.50 ج.م
-    totalPrice = Math.round((dataVal / 100) * 100) / 100;
+    totalPrice = Math.round((dataVal / divisor) * 100) / 100;
     if (variant && variant.selling_price && Number(variant.selling_price) > 0) {
       weightKg = Math.round((totalPrice / Number(variant.selling_price)) * 1000) / 1000;
     }
@@ -230,6 +240,7 @@ function resolveBarcode(input) {
       variantId: variant.id,
       productName: product ? product.name : variant.sku,
       unitName: 'قطعة',
+      soldByWeight: Boolean(product?.sold_by_weight),
       batchWarning: batchWarning || null,
       variant: {
         ...variant,
@@ -305,12 +316,16 @@ function createUnit(data) {
   if (isNaN(price) || price < 0) throw new Error('سعر بيع الوحدة غير صحيح');
 
   // التحقق من عدم تكرار الباركود
-  if (data.barcode && data.barcode.trim()) {
-    const existing = groceryRepo.getUnitByBarcode(data.barcode.trim());
-    if (existing) throw new Error(`باركود الوحدة (${data.barcode}) مسجل مسبقاً لصنف آخر`);
-  }
+  if (data.barcode && data.barcode.trim()) assertBarcodeFree(data.barcode.trim());
 
   return groceryRepo.createUnit(data);
+}
+
+function assertBarcodeFree(barcode, exceptUnitId = null) {
+  const unit = groceryRepo.getUnitByBarcode(barcode);
+  if ((unit && Number(unit.id) !== Number(exceptUnitId)) || variantsRepo.getByBarcode(barcode)) {
+    throw new Error(`الباركود (${barcode}) مسجل مسبقاً لصنف أو وحدة أخرى`);
+  }
 }
 
 function updateUnit(id, data) {
@@ -322,6 +337,10 @@ function updateUnit(id, data) {
     throw new Error('سعر البيع غير صحيح');
   }
 
+  if (data.barcode && String(data.barcode).trim()) {
+    data = { ...data, barcode: String(data.barcode).trim() };
+    assertBarcodeFree(data.barcode, id);
+  }
   return groceryRepo.updateUnit(id, data);
 }
 
@@ -342,6 +361,9 @@ function getBatchesByVariant(variantId) {
 function createBatch(data) {
   if (!data.variant_id) throw new Error('معرف الصنف مطلوب');
   if (!data.expiry_date) throw new Error('تاريخ انتهاء الصلاحية مطلوب');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data.expiry_date)) || Number.isNaN(Date.parse(data.expiry_date))) {
+    throw new Error('تاريخ انتهاء الصلاحية غير صالح (الصيغة: سنة-شهر-يوم)');
+  }
   
   const qty = Number(data.quantity);
   if (isNaN(qty) || qty < 0) throw new Error('الكمية يجب أن تكون صفر أو أكثر');
@@ -417,6 +439,7 @@ function getBatchBoard(filter = 'all') {
 /** Throws a batch away (expired, damaged): takes it out of the batch AND the stock, and leaves a movement and an audit line. */
 function writeOffBatch({ batchId, quantity, reason } = {}) {
   const { db } = require('../database/db');
+  const { transactionOf } = require('../database/transaction');
   const inventoryRepo = require('../repositories/inventory.repository');
   const batch = db.prepare('SELECT * FROM product_batches WHERE id = ?').get(Number(batchId));
   if (!batch) throw new Error('التشغيلة غير موجودة');
@@ -428,7 +451,7 @@ function writeOffBatch({ batchId, quantity, reason } = {}) {
   const warehouseId = batch.warehouse_id || inventoryRepo.getDefaultWarehouseId();
   if (!warehouseId) throw new Error('مفيش مخزن متحدد للتشغيلة دي');
 
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     if (db.prepare('UPDATE product_batches SET quantity = quantity - ? WHERE id = ? AND quantity >= ?').run(qty, batch.id, qty).changes !== 1) {
       throw new Error('كمية التشغيلة اتغيّرت، أعد المحاولة');
     }
@@ -461,7 +484,41 @@ function getScaleConfig() {
 
 function saveScaleConfig(data) {
   if (!data.prefix || !data.prefix.trim()) throw new Error('بادئة باركود الميزان مطلوبة (مثل 20 أو 21)');
-  return groceryRepo.saveScaleConfig(data);
+  const prefix = data.prefix.trim();
+  if (!/^\d{1,3}$/.test(prefix)) throw new Error('بادئة الميزان لازم تكون أرقام فقط (حتى 3 أرقام)');
+  if (data.plu_length !== undefined && data.plu_length !== '') {
+    const plu = Number(data.plu_length);
+    if (!Number.isInteger(plu) || plu < 1 || prefix.length + plu > 10) {
+      throw new Error('طول كود الصنف غير صالح: لازم يفضل رقمين على الأقل للوزن أو السعر');
+    }
+  }
+  if (data.encoding_type && !['weight_grams', 'total_price'].includes(data.encoding_type)) {
+    throw new Error('نوع تشفير الميزان غير صالح');
+  }
+  if (data.data_divisor !== undefined && data.data_divisor !== null && data.data_divisor !== '') {
+    if (![1, 10, 100, 1000].includes(Number(data.data_divisor))) throw new Error('قاسم الوزن/السعر لازم يكون 1 أو 10 أو 100 أو 1000');
+  }
+  return groceryRepo.saveScaleConfig({ ...data, prefix });
+}
+
+// The scale's own PLU for a product, so the label code does not have to equal the SKU.
+function setVariantPlu({ variantId, pluCode }) {
+  const code = pluCode == null ? '' : String(pluCode).trim();
+  if (code === '') {
+    groceryRepo.setVariantPlu(Number(variantId), null);
+    return { success: true, pluCode: null };
+  }
+  const pluLength = Number(groceryRepo.getScaleConfig().plu_length) || 5;
+  if (!/^[0-9]+$/.test(code) || code.length > pluLength) {
+    throw new Error(`كود الميزان لازم يكون أرقام فقط وحتى ${pluLength} أرقام`);
+  }
+  const padded = code.padStart(pluLength, '0');
+  const taken = groceryRepo.findVariantByPlu(padded);
+  if (taken && Number(taken.id) !== Number(variantId) && (taken.plu_code === padded || taken.sku === padded || taken.barcode === padded)) {
+    throw new Error(`الكود ${padded} مستخدم بالفعل لصنف آخر`);
+  }
+  groceryRepo.setVariantPlu(Number(variantId), padded);
+  return { success: true, pluCode: padded };
 }
 
 // ==========================================
@@ -475,7 +532,18 @@ function getAllSpeedKeys() {
 function createSpeedKey(data) {
   if (!data.variant_id) throw new Error('معرف الصنف مطلوب لربط الزر');
   if (!data.label || !data.label.trim()) throw new Error('تسمية الزر السريع مطلوبة');
-  return groceryRepo.createSpeedKey(data);
+  const code = String(data.shortcut_code ?? '').trim();
+  if (code && groceryRepo.getAllSpeedKeys().some((k) => String(k.shortcut_code || '').toLowerCase() === code.toLowerCase())) {
+    throw new Error(`الاختصار (${code}) مستخدم لزر تاني`);
+  }
+  return groceryRepo.createSpeedKey({ ...data, shortcut_code: code || null });
+}
+
+function setSoldByWeight({ variantId, soldByWeight } = {}) {
+  if (!variantId) throw new Error('معرف الصنف مطلوب');
+  if (groceryRepo.setSoldByWeight(variantId, soldByWeight).changes !== 1) throw new Error('الصنف غير موجود');
+  require('./products.cache').invalidate(); // the till reads the flag from the cached catalog
+  return { variantId, soldByWeight: Boolean(soldByWeight) };
 }
 
 function deleteSpeedKey(id) {
@@ -484,6 +552,7 @@ function deleteSpeedKey(id) {
 }
 
 module.exports = {
+  setVariantPlu,
   parseQuickMultiplier,
   parseScaleBarcode,
   resolveBarcode,
@@ -505,4 +574,5 @@ module.exports = {
   getAllSpeedKeys,
   createSpeedKey,
   deleteSpeedKey,
+  setSoldByWeight,
 };

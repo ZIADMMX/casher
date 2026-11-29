@@ -7,125 +7,14 @@ import * as importExportApi from '../api/importExport.js';
 import * as salesApi from '../api/sales.js';
 import * as shiftsApi from '../api/shifts.js';
 import * as usersApi from '../api/users.js';
+import { getInventoryBranches } from '../api/inventory.js';
 import { HrHeader, HrStat } from '../components/hr/HrLayout.jsx';
 import {
   AlertIcon, CalendarIcon, CheckIcon, DownloadIcon, PlusIcon, SearchIcon, ShieldIcon, UserIcon, UsersIcon,
 } from '../components/icons/PosIcons.jsx';
 import { countWithoutShift, employeeCountLabel, todayAttendanceLabel } from '../utils/hrStats.js';
 import '../styles/users.css';
-
-const EMPTY_CASHIER_FORM = {
-  firstName: '',
-  lastName: '',
-  username: '',
-  phone: '',
-  email: '',
-  specialty: '',
-  workingHours: '',
-  profileImage: '',
-  jobTitle: 'كاشير',
-  customJobTitle: '',
-  systemRoleKey: 'cashier',
-  payType: 'monthly',
-  payAmount: '',
-  commissionRate: '',
-  password: '',
-  isActive: true,
-  notes: '',
-};
-
-const EMPLOYEE_WIZARD_STEPS = [
-  'الملف الشخصي',
-  'الدور الوظيفي',
-  'نظام الأجر',
-  'بيانات الدخول',
-];
-
-function formatAmount(value) {
-  return `${Number(value || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 })} ج.م`;
-}
-
-function formatDate(value) {
-  if (!value) return '—';
-  const dateValue = String(value);
-  const date = new Date(dateValue.replace(' ', 'T'));
-  return Number.isNaN(date.getTime()) ? dateValue : date.toLocaleString('ar-EG');
-}
-
-function Metric({ label, value, note }) {
-  return (
-    <div className="user-detail-metric">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {note && <small>{note}</small>}
-    </div>
-  );
-}
-
-function getDisplayUsers(users) {
-  return Array.isArray(users) ? users.filter((user) => user && typeof user.username === 'string') : [];
-}
-
-function isMissingIpcHandler(error) {
-  return /no handler registered|UserManagementApiUnavailable/i.test(error?.message || '');
-}
-
-async function loadLegacyUserDetails(user) {
-  if (!shiftsApi.getAllShifts.isAvailable()) {
-    throw new Error('نسخة التطبيق قديمة. أغلق البرنامج وثبّت آخر تحديث لعرض سجل المستخدم.');
-  }
-
-  // استدعاء IPC واحد فقط لتجنب تجمد الواجهة وحلقة N+1
-  const shifts = await shiftsApi.getAllShifts({
-    userId: user.id,
-    limit: 50,
-    offset: 0,
-  });
-  if (!Array.isArray(shifts)) {
-    throw new Error('نسخة التطبيق لا تدعم تحميل سجل الورديات. أغلق البرنامج وثبّت آخر تحديث.');
-  }
-
-  const totalSales = shifts.reduce((sum, s) => sum + Number(s.total_sales || 0), 0);
-  const totalInvoices = shifts.reduce((sum, s) => sum + Number(s.sales_count || 0), 0);
-
-  return {
-    details: {
-      user: {
-        ...user,
-        force_password_change: user.force_password_change || 0,
-      },
-      stats: {
-        invoiceCount: totalInvoices,
-        totalSales,
-        averageInvoice: totalInvoices ? totalSales / totalInvoices : 0,
-        totalDiscounts: 0,
-        cashSales: 0,
-        cardSales: 0,
-        creditSales: 0,
-        lastSaleAt: shifts[0]?.start_time || null,
-        shiftCount: shifts.length,
-        openShiftCount: shifts.filter((shift) => shift.status === 'open').length,
-        closedShiftCount: shifts.filter((shift) => shift.status === 'closed').length,
-        totalExpenses: shifts.reduce(
-          (sum, shift) => sum + Number(shift.total_expenses || 0),
-          0,
-        ),
-        totalShortage: shifts.reduce(
-          (sum, shift) => sum + (Number(shift.cash_difference) < 0 ? Math.abs(Number(shift.cash_difference)) : 0),
-          0,
-        ),
-        totalOverage: shifts.reduce(
-          (sum, shift) => sum + (Number(shift.cash_difference) > 0 ? Number(shift.cash_difference) : 0),
-          0,
-        ),
-        returnCount: 0,
-        totalRefunds: 0,
-      },
-    },
-    sales: [],
-    shifts,
-  };
-}
+import { loadLegacyUserDetails, EMPTY_CASHIER_FORM, EMPLOYEE_WIZARD_STEPS, formatAmount, formatDate, Metric, getDisplayUsers, isMissingIpcHandler } from './usersPageHelpers.jsx';
 
 function UsersPage({ currentUser, onNavigate }) {
   const { users, addCashier, removeUser, toggleActive, resetPassword, fetchUsers, loading, error } = useUsers();
@@ -484,6 +373,22 @@ function UsersPage({ currentUser, onNavigate }) {
       setDetailsError(requestError.message || 'تعذر تحميل السجل');
     } finally {
       setActivityLoading(false);
+    }
+  }
+
+  const [branches, setBranches] = useState([]);
+  useEffect(() => {
+    getInventoryBranches().then((list) => setBranches((list || []).filter((b) => b.is_active))).catch(() => {});
+  }, []);
+
+  async function handleBranchChange(user, value) {
+    const branchId = value === '' ? null : Number(value);
+    try {
+      await usersApi.setUserBranch(user.id, branchId);
+      setSelectedUser((current) => ({ ...current, branch_id: branchId }));
+      await fetchUsers();
+    } catch (err) {
+      window.alert(err?.message || 'تعذر تحديث فرع المستخدم');
     }
   }
 
@@ -1400,6 +1305,16 @@ function UsersPage({ currentUser, onNavigate }) {
                       </button>
                     )}
                   </div>
+                )}
+
+                {canManageEmployees && branches.length > 1 && selectedUser.role !== 'admin' && (
+                  <label className="users-reset-password">
+                    <strong>الفرع المخصص (للكاشير على شبكة LAN)</strong>
+                    <select value={selectedUser.branch_id ?? ''} onChange={(event) => handleBranchChange(selectedUser, event.target.value)}>
+                      <option value="">غير محدد (محجوب مع تعدد الفروع)</option>
+                      {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                    </select>
+                  </label>
                 )}
 
                 {canManageEmployees && selectedUser.id !== currentUser?.id && (

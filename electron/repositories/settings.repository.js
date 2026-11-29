@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const { encryptSecret, decryptSecret } = require('../security/vault');
 
 // Internal secrets: readable only through get(key) by the main process, never
@@ -86,7 +87,7 @@ const SettingsRepository = {
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `);
 
-    const updateAll = db.transaction((entries) => {
+    const updateAll = transactionOf(db).wrap((entries) => {
       for (const [key, value] of Object.entries(entries)) {
         if (PROTECTED_KEYS.has(key)) {
           throw new Error('لا يمكن تعديل هذا الإعداد');

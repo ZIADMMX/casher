@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from 'react';
 import '../../styles/macosIntelligenceWidgets.css';
+import * as aiApi from '../../api/ai.js';
 
 // Minimalist, crisp SVG icons (zero emojis)
 function SparkleSvg({ size = 16, className = '' }) {
@@ -60,9 +61,9 @@ export default function SmartCrossSellBar({ cart = [], onAddToCart }) {
       }
 
       try {
-        if (window?.electronAPI?.getCrossSellRecommendations) {
+        if (aiApi.getCrossSellRecommendations.isAvailable()) {
           setIsLoading(true);
-          const recs = await window.electronAPI.getCrossSellRecommendations({
+          const recs = await aiApi.getCrossSellRecommendations({
             cartVariantIds: cartIds,
             limit: 2,
           });

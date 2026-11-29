@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const { db, SALES_SCHEMA_VERSION } = require('../connection');
 const { foreignKeyViolationCounts, assertNoNewForeignKeyViolations, addColumnIfMissing } = require('./helpers');
 
@@ -239,7 +240,7 @@ function migrateUsersTable() {
   }
   if (statements.length > 0) {
     db.exec(statements.join(';'));
-    console.log('تم تحديث جدول users لدعم بيانات المستخدمين الإضافية وحالة الحساب ومفتاح الاسترداد');
+    logInfo('تم تحديث جدول users لدعم بيانات المستخدمين الإضافية وحالة الحساب ومفتاح الاسترداد');
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS attendance_records (
@@ -288,7 +289,7 @@ function migrateSettingsTable() {
     }
   });
   initDefaults();
-  console.log('تم التحقق من جدول settings والإعدادات الافتراضية');
+  logInfo('تم التحقق من جدول settings والإعدادات الافتراضية');
 }
 
 function migrateNotificationsTable() {
@@ -308,7 +309,7 @@ function migrateNotificationsTable() {
     CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read);
     CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at);
   `);
-  console.log('تم التحقق من جدول notifications');
+  logInfo('تم التحقق من جدول notifications');
 }
 
 // v35: كل مستخدم له حالة "مقروء" خاصة بيه، ومفتاح لمنع تكرار نفس التنبيه.
@@ -347,7 +348,7 @@ function migrateCashierAuditLogsTable() {
     CREATE INDEX IF NOT EXISTS idx_audit_action ON cashier_audit_logs(action_type);
     CREATE INDEX IF NOT EXISTS idx_audit_created ON cashier_audit_logs(created_at);
   `);
-  console.log('تم التحقق من جدول سجل تدقيق وحركات الكاشير (cashier_audit_logs)');
+  logInfo('تم التحقق من جدول سجل تدقيق وحركات الكاشير (cashier_audit_logs)');
 }
 
 // Revoked JWT ids survive restarts; rows are useless after the token expires.

@@ -34,7 +34,7 @@
       },
       {
         "title": "جرد فعلي ومطابقة",
-        "pattern": "countInventoryStock|stock_count|stocktake",
+        "pattern": "countStock|countInventoryStock|stock_count|stocktake",
         "weight": 1
       },
       {
@@ -74,7 +74,7 @@
       },
       {
         "title": "تشغيلات وصلاحية FIFO",
-        "pattern": "deductFifoBatch",
+        "pattern": "deductFifoBatch|BatchesPage",
         "weight": 2
       },
       {
@@ -94,7 +94,7 @@
       },
       {
         "title": "جرد فعلي ومطابقة",
-        "pattern": "countInventoryStock|stock_count|stocktake",
+        "pattern": "countStock|countInventoryStock|stock_count|stocktake",
         "weight": 1
       },
       {
@@ -155,46 +155,6 @@
       {
         "title": "فاتورة إلكترونية (ETA)",
         "pattern": "eta_uuid|submitToEta|etaReceipt|e_receipt|einvoice",
-        "weight": 2
-      }
-    ]
-  },
-  "maintenance": {
-    "name": "ورش صيانة ومراكز خدمة",
-    "features": [
-      {
-        "title": "تذاكر صيانة بمراحل",
-        "pattern": "createWorkflowTicket",
-        "weight": 3
-      },
-      {
-        "title": "إيصال استلام الجهاز",
-        "pattern": "printTicketReceipt|intake_receipt|printIntake",
-        "weight": 2
-      },
-      {
-        "title": "تعيين فني",
-        "pattern": "assigned_role|assignTicket",
-        "weight": 1
-      },
-      {
-        "title": "خصم قطع الغيار من المخزون",
-        "pattern": "stock_deduct",
-        "weight": 2
-      },
-      {
-        "title": "إبلاغ العميل إن الجهاز جاهز",
-        "pattern": "ticketReadyWhatsApp|notifyCustomerReady|ready_notification|openWhatsapp|getMaintenanceBoard",
-        "weight": 1
-      },
-      {
-        "title": "ضمان على الإصلاح",
-        "pattern": "repair_warranty|warrantyUntilFor|warranty_claims",
-        "weight": 1
-      },
-      {
-        "title": "تحصيل فاتورة التذكرة في POS",
-        "pattern": "ticket_id|workflow_ticket_id|markTicketBilled",
         "weight": 2
       }
     ]

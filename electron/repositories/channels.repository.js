@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const { encryptSecret, decryptSecret } = require('../security/vault');
 
 function formatChannelOutput(channel) {
@@ -170,7 +171,7 @@ function bulkSyncAllStockToChannel(channelId, bufferPercentage = 0) {
       AND (? IS NULL OR ws.warehouse_id = ?)
   `).all(warehouseId, warehouseId);
 
-  const syncTx = db.transaction(() => {
+  const syncTx = transactionOf(db).wrap(() => {
     const upsert = db.prepare(`
       INSERT INTO channel_stock_allocations (channel_id, variant_id, allocated_quantity, reserved_quantity, channel_price, is_synced, last_synced_at)
       VALUES (?, ?, ?, 0, ?, 1, CURRENT_TIMESTAMP)
@@ -240,7 +241,7 @@ function recordChannelOrderDeduction(channelId, items, externalOrderId = '', use
   if (!channel) throw new Error('القناة غير موجودة');
   const inventoryRepo = require('./inventory.repository');
 
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     if (externalOrderId && isChannelOrderProcessed(channelId, externalOrderId)) {
       throw new Error(`الطلب #${externalOrderId} اتسجل قبل كده على القناة دي`);
     }

@@ -1,5 +1,6 @@
 // sales.service.js - Added centralized error logging and try/catch for critical operations
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const customersRepo = require('../repositories/customers.repository');
 const salesRepo = require('../repositories/sales.repository');
 const variantsRepo = require('../repositories/productVariants.repository');
@@ -16,8 +17,6 @@ const SettingsRepository = require('../repositories/settings.repository');
 const bundlePromotionsService = require('./bundlePromotions.service');
 const loyaltyService = require('./loyalty.service');
 const { resolveModifiers, cleanNote, getCatalog: getAddonCatalog } = require('./modifiers.service');
-const enterpriseRepo = require('../repositories/enterprise.repository');
-const { warrantyUntilFor } = require('./enterprise/workflows');
 const idempotencyService = require('./idempotency.service');
 
 /**
@@ -39,7 +38,6 @@ function createSale({
   tableTabId,
   tabItemIds,
   delivery,
-  ticketId,
   workOrderId,
   loyaltyRedeemPoints,
   idempotencyKey,
@@ -218,16 +216,6 @@ function createSale({
       });
     }
 
-    // تذكرة ورشة بتتحصّل مع الفاتورة دي: لازم تكون موجودة ولسه ما اتحصّلتش.
-    // الفحص هنا بيدّي رسالة مفهومة، والقيد الحقيقي على التحديث جوه المعاملة.
-    let workshopTicket = null;
-    if (ticketId !== undefined && ticketId !== null) {
-      const id = Number(ticketId);
-      workshopTicket = Number.isSafeInteger(id) && id > 0 ? enterpriseRepo.getTicketById(id) : null;
-      if (!workshopTicket) throw new Error('تذكرة الصيانة غير موجودة');
-      if (workshopTicket.sale_id) throw new Error(`تذكرة الصيانة اتحصّلت بالفعل في فاتورة #${workshopTicket.sale_id}`);
-    }
-
     // Sent by the till: a negative or fractional count would add credits instead of using them.
     const credits = subscriptionId ? Number(creditsDeducted || 1) : 0;
     if (subscriptionId && (!Number.isSafeInteger(credits) || credits < 1)) {
@@ -291,7 +279,7 @@ function createSale({
     const totalAmount = Math.round((afterDiscount + serviceCharge) * 100) / 100;
 
     let loyaltyResult = null;
-    const runTransaction = db.transaction(() => {
+    const runTransaction = transactionOf(db).wrap(() => {
       // A new credit customer is saved together with the sale, or not at all.
       let resolvedCustomerId = customerId || null;
       if (!resolvedCustomerId) {
@@ -358,14 +346,6 @@ function createSale({
         // The last part paid closes the check.
         if (tablesRepo.countUnpaidItems(tableTab.id) === 0 && !tablesRepo.closeTab(tableTab.id, 'paid', saleId).changes) {
           throw new Error('حساب الطاولة اتقفل بالفعل');
-        }
-      }
-
-      // جوه المعاملة: لو التذكرة اتحصّلت من جهاز تاني في نفس اللحظة، الفاتورة
-      // نفسها ما تتحفظش — أحسن من تحصيل مرتين.
-      if (workshopTicket) {
-        if (enterpriseRepo.markTicketBilled(workshopTicket.id, saleId, warrantyUntilFor(workshopTicket)) !== 1) {
-          throw new Error('تذكرة الصيانة اتحصّلت بالفعل من جهاز تاني');
         }
       }
 

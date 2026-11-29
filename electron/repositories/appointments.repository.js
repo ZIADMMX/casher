@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 function getResources({ activeOnly = false } = {}) {
   const resources = db.prepare(`
@@ -29,7 +30,7 @@ function deactivateResource(id) {
 
 // Children are removed explicitly too, so nothing is orphaned if foreign_keys could not be enabled.
 function removeResource(id) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     db.prepare('DELETE FROM appointment_working_hours WHERE resource_id = ?').run(id);
     db.prepare('DELETE FROM appointment_holidays WHERE resource_id = ?').run(id);
     return db.prepare('DELETE FROM appointment_resources WHERE id = ?').run(id);
@@ -47,7 +48,7 @@ function getResourceById(id) {
 }
 
 function saveResource({ id, name, resourceType, description, isActive, workingHours }) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     let resourceId = id;
     if (id) {
       db.prepare(`

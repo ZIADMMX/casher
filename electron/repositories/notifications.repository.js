@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 // Read state is per user (notification_reads); the legacy is_read column still counts for old rows.
 const IS_READ = `(n.is_read = 1 OR EXISTS (
@@ -67,21 +68,21 @@ const NotificationsRepository = {
 
   // The old "activity" rows (one per save/edit/delete, with channel names in the text) are gone for good.
   deleteActivity() {
-    return db.transaction(() => {
+    return transactionOf(db).wrap(() => {
       db.prepare("DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE type = 'activity')").run();
       return db.prepare("DELETE FROM notifications WHERE type = 'activity'").run().changes;
     })();
   },
 
   clearAll() {
-    return db.transaction(() => {
+    return transactionOf(db).wrap(() => {
       db.prepare('DELETE FROM notification_reads').run();
       return { affected: db.prepare('DELETE FROM notifications').run().changes };
     })();
   },
 
   deleteOlderThan(days = 90) {
-    return db.transaction(() => {
+    return transactionOf(db).wrap(() => {
       db.prepare(`
         DELETE FROM notification_reads WHERE notification_id IN (
           SELECT id FROM notifications WHERE created_at < datetime('now', '-' || ? || ' days')

@@ -1,4 +1,6 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
+const media = require('../services/mediaFiles');
 
 const VEHICLE_SELECT = `
   SELECT v.*, c.name AS customer_name, c.phone AS customer_phone
@@ -61,10 +63,20 @@ const getReadings = (vehicleId) => db.prepare(
 const markReminderSent = (id) => db.prepare(
   "UPDATE service_reminders SET sent_at = datetime('now','localtime') WHERE id = ? AND done_at IS NULL").run(id).changes;
 
+// Photos and the signature are stored as files; the row keeps references.
 const insertIntake = (i) => db.prepare(`
   INSERT INTO work_order_intakes (work_order_id, fuel_level, damages, checklist, photos, signature, received_by)
-  VALUES (@work_order_id, @fuel_level, @damages, @checklist, @photos, @signature, @received_by)`).run(i);
-const getIntake = (orderId) => db.prepare('SELECT * FROM work_order_intakes WHERE work_order_id = ?').get(orderId) || null;
+  VALUES (@work_order_id, @fuel_level, @damages, @checklist, @photos, @signature, @received_by)`).run({
+  ...i,
+  photos: JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(i.photos)).map(([k, v]) => [k, media.save(v)]))),
+  signature: media.save(i.signature),
+});
+function getIntake(orderId) {
+  const row = db.prepare('SELECT * FROM work_order_intakes WHERE work_order_id = ?').get(orderId);
+  if (!row) return null;
+  const photos = Object.fromEntries(Object.entries(JSON.parse(row.photos)).map(([k, v]) => [k, media.load(v)]));
+  return { ...row, photos: JSON.stringify(photos), signature: media.load(row.signature) };
+}
 
 // The work orders screen: every open order, plus orders closed (delivered / cancelled) since a date.
 const listBoardOrders = (since) => db.prepare(`
@@ -131,10 +143,15 @@ function insertEvent(orderId, kind, status, note = null) {
   return db.prepare('INSERT INTO work_order_events (work_order_id, kind, status, note) VALUES (?, ?, ?, ?)').run(orderId, kind, kind === 'status' ? status : null, note);
 }
 const listEvents = (orderId) => db.prepare('SELECT id, kind, status, note, created_at FROM work_order_events WHERE work_order_id = ? ORDER BY id').all(orderId);
-const insertPhoto = (orderId, phase, caption, data) => Number(db.prepare('INSERT INTO work_order_photos (work_order_id, phase, caption, data) VALUES (?, ?, ?, ?)').run(orderId, phase, caption, data).lastInsertRowid);
-const listPhotos = (orderId) => db.prepare('SELECT id, phase, caption, data FROM work_order_photos WHERE work_order_id = ? ORDER BY id').all(orderId);
+const insertPhoto = (orderId, phase, caption, data) => Number(db.prepare('INSERT INTO work_order_photos (work_order_id, phase, caption, data) VALUES (?, ?, ?, ?)').run(orderId, phase, caption, media.save(data)).lastInsertRowid);
+const listPhotos = (orderId) => db.prepare('SELECT id, phase, caption, data FROM work_order_photos WHERE work_order_id = ? ORDER BY id').all(orderId).map((p) => ({ ...p, data: media.load(p.data) }));
 const countPhotos = (orderId) => db.prepare('SELECT COUNT(*) AS n FROM work_order_photos WHERE work_order_id = ?').get(orderId).n;
-const deletePhoto = (id) => db.prepare('DELETE FROM work_order_photos WHERE id = ?').run(id).changes;
+function deletePhoto(id) {
+  const row = db.prepare('SELECT data FROM work_order_photos WHERE id = ?').get(id);
+  const changes = db.prepare('DELETE FROM work_order_photos WHERE id = ?').run(id).changes;
+  if (row) media.remove(row.data);
+  return changes;
+}
 const setLineDone = (lineId, done) => db.prepare('UPDATE work_order_lines SET done = ? WHERE id = ?').run(done ? 1 : 0, lineId).changes;
 const setTrackingToken = (id, token) => db.prepare('UPDATE work_orders SET tracking_token = ? WHERE id = ? AND tracking_token IS NULL').run(token, id).changes;
 const clearTrackingToken = (id) => db.prepare('UPDATE work_orders SET tracking_token = NULL, tracking_hash = NULL WHERE id = ?').run(id).changes;
@@ -154,7 +171,6 @@ const getLines = (orderId) => db.prepare(`
   FROM work_order_lines l LEFT JOIN product_variants pv ON pv.id = l.variant_id LEFT JOIN parts_orders po ON po.id = l.parts_order_id
   WHERE l.work_order_id = ? ORDER BY l.id`).all(orderId);
 
-const setLineQuantity = (id, quantity) => db.prepare('UPDATE work_order_lines SET quantity = ? WHERE id = ?').run(quantity, id);
 const setLinePrice = (id, price) => db.prepare('UPDATE work_order_lines SET unit_price = ? WHERE id = ?').run(price, id);
 
 const getActiveWarranties = (vehicleId, today) => db.prepare(`
@@ -162,6 +178,7 @@ const getActiveWarranties = (vehicleId, today) => db.prepare(`
   WHERE vehicle_id = ? AND status = 'delivered' AND warranty_until IS NOT NULL AND warranty_until >= ?
   ORDER BY warranty_until DESC`).all(vehicleId, today);
 
+const setLineQuantity = (id, quantity) => db.prepare('UPDATE work_order_lines SET quantity = ? WHERE id = ?').run(quantity, id);
 
 const getLine = (id) => db.prepare('SELECT * FROM work_order_lines WHERE id = ?').get(id) || null;
 
@@ -205,7 +222,7 @@ const LABOR_SKU = 'WORKSHOP-LABOR';
 function laborVariantId() {
   const found = db.prepare('SELECT id FROM product_variants WHERE sku = ?').get(LABOR_SKU);
   if (found) return found.id;
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const productId = Number(db.prepare("INSERT INTO products (name, description, is_service) VALUES ('مصنعية الورشة', 'بند تلقائي لمصنعية أوامر الشغل', 1)").run().lastInsertRowid);
     return Number(db.prepare(
       'INSERT INTO product_variants (product_id, sku, barcode, purchase_price, selling_price, stock_quantity, low_stock_threshold) VALUES (?, ?, NULL, 0, 0, 0, 0)'

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import useAdaptiveAssistant from '../hooks/useAdaptiveAssistant';
 import '../styles/adaptiveDock.css';
+import * as aiApi from '../api/ai.js';
 
 // Action / Page Registry with metadata
 const SYSTEM_ACTIONS = [
@@ -50,8 +51,8 @@ export default function AdaptiveSmartDock({ activePage, onNavigate, currentUser,
   useEffect(() => {
     async function loadSectorProfile() {
       try {
-        if (window?.electronAPI?.getSectorIntelligenceProfile) {
-          const prof = await window.electronAPI.getSectorIntelligenceProfile({ sectorKey });
+        if (aiApi.getSectorIntelligenceProfile.isAvailable()) {
+          const prof = await aiApi.getSectorIntelligenceProfile({ sectorKey });
           setSectorProfile(prof);
         }
       } catch (err) {

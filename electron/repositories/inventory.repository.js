@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 function getBranches() {
   return db.prepare(`
@@ -11,7 +12,7 @@ function getBranches() {
 }
 
 function createBranch({ name, address, phone }) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const result = db.prepare(
       'INSERT INTO branches (name, address, phone) VALUES (?, ?, ?)'
     ).run(name, address || null, phone || null);
@@ -48,7 +49,7 @@ function getWarehouses(branchId = null) {
 }
 
 function createWarehouse({ branchId, name, isDefault }) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const firstWarehouse = !db.prepare(
       'SELECT 1 FROM warehouses WHERE branch_id = ? LIMIT 1'
     ).get(branchId);
@@ -65,7 +66,7 @@ function createWarehouse({ branchId, name, isDefault }) {
 }
 
 function updateWarehouse(id, { name, isActive, isDefault }) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const warehouse = db.prepare('SELECT branch_id FROM warehouses WHERE id = ?').get(id);
     if (!warehouse) throw new Error('المخزن غير موجود');
     if (isDefault) {
@@ -289,7 +290,7 @@ function getTransfers(limit = 100) {
 }
 
 function createTransfer({ sourceWarehouseId, destinationWarehouseId, items, userId, notes }) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const result = db.prepare(`
       INSERT INTO inventory_transfers
         (source_warehouse_id, destination_warehouse_id, user_id, notes)
@@ -330,7 +331,7 @@ function createTransfer({ sourceWarehouseId, destinationWarehouseId, items, user
 }
 
 function adjustStock({ warehouseId, variantId, delta, userId, notes }) {
-  return db.transaction(() => applyStockChange({
+  return transactionOf(db).wrap(() => applyStockChange({
     warehouseId,
     variantId,
     delta,
@@ -350,7 +351,7 @@ function setReorderLevel({ warehouseId, variantId, reorderLevel }) {
 }
 
 function createCount({ warehouseId, countType, items, userId, notes }) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const result = db.prepare(`
       INSERT INTO inventory_counts (warehouse_id, count_type, user_id, notes)
       VALUES (?, ?, ?, ?)

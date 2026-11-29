@@ -16,6 +16,8 @@
 
 const CircuitBreaker = require('./domain/CircuitBreaker');
 
+const MAX_BASKET_ITEMS = 25;
+
 class MarketBasketEngine {
   /**
    * @param {Object} [options]
@@ -132,7 +134,10 @@ class MarketBasketEngine {
         const pairCounts = new Map(); // Key: "A:B"
 
         for (const [, itemSet] of transactions) {
-          const items = Array.from(itemSet);
+          // Pairs grow with the square of the basket: a 80-item invoice would add ~6,300 ordered pairs. Keep the best sellers only.
+          const items = Array.from(itemSet)
+            .sort((x, y) => (singleItemCounts.get(y) || 0) - (singleItemCounts.get(x) || 0))
+            .slice(0, MAX_BASKET_ITEMS);
           if (items.length < 2) continue;
 
           for (let i = 0; i < items.length; i++) {

@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const { db } = require('../connection');
 
 function migrateAppointmentsTables() {
@@ -187,7 +188,7 @@ function migrateSubscriptionsTables() {
     throw err;
   }
 
-  console.log('تم التحقق من جداول الاشتراكات والباقات (subscriptions)');
+  logInfo('تم التحقق من جداول الاشتراكات والباقات (subscriptions)');
 }
 
 module.exports = {

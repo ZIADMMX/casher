@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const crypto = require('node:crypto');
 const { db } = require('../connection');
 const { addColumnIfMissing } = require('./helpers');
@@ -51,7 +52,7 @@ function migrateUIConfigTables() {
   });
   
   initDefaults();
-  console.log('تم التحقق من جدول إعدادات الشاشة (ui_configurations)');
+  logInfo('تم التحقق من جدول إعدادات الشاشة (ui_configurations)');
 }
 
 function migrateOnboardingTables() {
@@ -151,7 +152,7 @@ function migrateOnboardingTables() {
       }
     });
     seedTx();
-    console.log('تم التحقق من جداول وقوالب معالج التهيئة الأولى (onboarding_presets)');
+    logInfo('تم التحقق من جداول وقوالب معالج التهيئة الأولى (onboarding_presets)');
   } catch (err) {
     console.error('خطأ أثناء تهيئة قوالب onboarding:', err);
   }

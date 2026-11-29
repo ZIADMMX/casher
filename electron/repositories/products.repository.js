@@ -46,7 +46,7 @@ function getAllActiveWithCategory() {
   if (!activeWithCategoryStmt) {
     activeWithCategoryStmt = db.prepare(`
       SELECT
-        p.id, p.name, p.description, p.category_id, p.image_path, p.is_service, p.created_at,
+        p.id, p.name, p.description, p.category_id, p.image_path, p.is_service, p.sold_by_weight, p.created_at,
         c.name AS category_name
       FROM products p
       LEFT JOIN categories c ON c.id = p.category_id

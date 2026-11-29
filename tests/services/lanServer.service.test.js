@@ -5,7 +5,7 @@ const { monitorEventLoopDelay, performance } = require('node:perf_hooks');
 jest.mock('../../electron/services/auth.service', () => ({
   login: jest.fn(() => ({ success: true, token: 'mock-token', user: { id: 1, role: 'admin' } })),
   getCurrentSession: jest.fn(() => ({ id: 1, role: 'admin' })),
-  getSessionByToken: jest.fn((token) => (token === 'valid-token' ? { id: 1, role: 'admin' } : null)),
+  getSessionByToken: jest.fn((token) => (token === 'valid-token' ? { id: 1, role: 'admin' } : token === 'cashier-b1' ? { id: 2, role: 'cashier', branchId: 1 } : null)),
   runWithSession: jest.fn((session, callback) => callback()),
   runWithPermission: jest.fn((permission, callback) => callback()),
   setPermissionContext: jest.fn(),
@@ -91,7 +91,8 @@ jest.mock('../../electron/services/inventory.service', () => ({
 }));
 
 jest.mock('../../electron/repositories/inventory.repository', () => ({
-  getWarehouses: jest.fn(() => [{ id: 1, branch_id: 1, is_active: 1, branch_active: 1 }]),
+  getWarehouses: jest.fn(() => [{ id: 1, branch_id: 1, is_active: 1, branch_active: 1 }, { id: 2, branch_id: 2, is_active: 1, branch_active: 1 }]),
+  getBranches: jest.fn(() => [{ id: 1, is_active: 1 }, { id: 2, is_active: 1 }]),
   getStockQuantity: jest.fn(() => 10),
 }));
 
@@ -369,6 +370,15 @@ describe('LAN Server Service (Multi-Terminal Master Hub)', () => {
     });
     expect(response.statusCode).toBe(409);
     expect(response.data.error).toContain('تخصيص مخزن هذا الفرع');
+  });
+
+  test('a branch cashier cannot pick another branch warehouse with the header', async () => {
+    const other = await makeRequest('/api/products', { headers: { Authorization: 'Bearer cashier-b1', 'X-Branch-Warehouse-Id': '2' } });
+    expect(other.statusCode).toBe(403);
+    const own = await makeRequest('/api/products', { headers: { Authorization: 'Bearer cashier-b1', 'X-Branch-Warehouse-Id': '1' } });
+    expect(own.statusCode).toBe(200);
+    const admin = await makeRequest('/api/products', { headers: { 'X-Branch-Warehouse-Id': '2' } });
+    expect(admin.statusCode).toBe(200);
   });
 
   test('REST API: Sales, Shifts, Returns, and Customers endpoints', async () => {

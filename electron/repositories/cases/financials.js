@@ -34,7 +34,7 @@ function createFinancial(data) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  const create = db.transaction(() => {
+  const create = transactionOf(db).wrap(() => {
     const res = stmt.run(
       data.case_id,
       data.type,
@@ -61,7 +61,7 @@ function createFinancial(data) {
 }
 
 function updateFinancial(id, data) {
-  const update = db.transaction(() => {
+  const update = transactionOf(db).wrap(() => {
     const previous = db.prepare('SELECT * FROM case_financials WHERE id = ?').get(id);
     if (!previous) return null;
 
@@ -99,7 +99,7 @@ function updateFinancial(id, data) {
 }
 
 function deleteFinancial(id) {
-  const remove = db.transaction(() => {
+  const remove = transactionOf(db).wrap(() => {
     const record = db.prepare('SELECT * FROM case_financials WHERE id = ?').get(id);
     if (!record) return { changes: 0 };
     if (record.type === 'fee_payment') {

@@ -3,7 +3,6 @@ import { useBusinessProfile } from '../contexts/BusinessProfileContext.jsx';
 import { useSettings } from '../contexts/SettingsContext.jsx';
 import { useUser } from '../contexts/UserContext.jsx';
 import LawFirmTodayPage from '../components/legal/LawFirmTodayPage.jsx';
-import DentalTodayView from '../components/dental/DentalTodayView.jsx';
 import CashFlowRunwayCard from '../components/financial/CashFlowRunwayCard.jsx';
 import ShiftOpenModal from '../components/pos/ShiftOpenModal.jsx';
 import ShiftCloseModal from '../components/pos/ShiftCloseModal.jsx';
@@ -94,7 +93,6 @@ const APPOINTMENT_CARDS = {
 export function sectorTermsFor(profileKey) {
   switch (profileKey) {
     case 'auto_workshop':
-    case 'maintenance':
       return {
         ...APPOINTMENT_CARDS,
         Icon: CarIcon,
@@ -876,9 +874,6 @@ export default function TodayPage({ onNavigate, currentUser }) {
 
   if (profileKey === 'law_firm') {
     return <LawFirmTodayPage onNavigate={onNavigate} currentUser={currentUser} />;
-  }
-  if (profileKey === 'maintenance') {
-    return <DentalTodayView onNavigate={onNavigate} currentUser={currentUser} />;
   }
   return <SectorTodayPage onNavigate={onNavigate} currentUser={currentUser} />;
 }

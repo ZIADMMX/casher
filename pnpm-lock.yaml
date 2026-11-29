@@ -197,18 +197,12 @@ importers:
       '@tanstack/react-query-devtools':
         specifier: ^5.107.1
         version: 5.107.1(@tanstack/react-query@5.107.1(@types/react@18.3.31)(react@19.3.1))(@types/react@18.3.31)(csstype@3.2.3)(react@19.3.1)
-      '@workspace/boosthis-runtime-node':
-        specifier: file:./lib/boosthis-runtime-node
-        version: file:lib/boosthis-runtime-node(express@4.22.3(supports-color@8.1.1))
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
-      boosthis-checklist:
-        specifier: file:./lib/boosthis-checklist
-        version: file:lib/boosthis-checklist
       cors:
         specifier: ^2.8.5
         version: 2.8.6
@@ -1657,14 +1651,6 @@ packages:
   '@vitest/spy@5.1.0':
     resolution: {integrity: sha512-2DPO5OMHWKrBngC+fCmTQqemNF0gidRhp3lxbBmRhW+M1XJrfgPpqNqWVevXtn2f2ufD5ZaR1B6B641aAlcX5A==}
 
-  '@workspace/boosthis-runtime-node@file:lib/boosthis-runtime-node':
-    resolution: {directory: lib/boosthis-runtime-node, type: directory}
-    peerDependencies:
-      express: '>=4.18.0'
-    peerDependenciesMeta:
-      express:
-        optional: true
-
   '@xmldom/xmldom@0.8.15':
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
     engines: {node: '>=10.0.0'}
@@ -1925,9 +1911,6 @@ packages:
   boolean@3.2.0:
     resolution: {integrity: sha512-d0II/GO9uf9lfUHH2BQsjxzRJZBdsjgsBiW4BvhWk/3qoKwQFjIDVN19PfX8F2D/r9PCMTtLWjYVCFrpeYUzsw==}
     deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
-
-  boosthis-checklist@file:lib/boosthis-checklist:
-    resolution: {directory: lib/boosthis-checklist, type: directory}
 
   brace-expansion@1.1.21:
     resolution: {integrity: sha512-9zeA+KLZNNzglF2TPKRQEDyx6Yby7daAkuy8MiPzpXPsYDWi/DRM8jmwUDxokQjYqBpv5DgPiwD4h4ZZSy1Ujw==}
@@ -6261,12 +6244,6 @@ snapshots:
 
   '@vitest/spy@5.1.0': {}
 
-  '@workspace/boosthis-runtime-node@file:lib/boosthis-runtime-node(express@4.22.3(supports-color@8.1.1))':
-    dependencies:
-      boosthis-checklist: file:lib/boosthis-checklist
-    optionalDependencies:
-      express: 4.22.3(supports-color@8.1.1)
-
   '@xmldom/xmldom@0.8.15': {}
 
   '@xmldom/xmldom@0.9.12': {}
@@ -6631,8 +6608,6 @@ snapshots:
 
   boolean@3.2.0:
     optional: true
-
-  boosthis-checklist@file:lib/boosthis-checklist: {}
 
   brace-expansion@1.1.21:
     dependencies:

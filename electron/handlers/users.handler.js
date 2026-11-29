@@ -108,6 +108,11 @@ function registerUsersHandlers() {
     return authService.toggleUserActive(userId);
   });
 
+  safeHandle('users:setBranch', (event, userId, branchId) => {
+    authService.requireAdmin();
+    return authService.setUserBranch(Number(userId), branchId == null ? null : Number(branchId));
+  });
+
   safeHandle('users:remove', (event, userId) => {
     authService.requireAdmin();
     return authService.removeUser(userId);

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PosTopBar from '../../src/components/pos/PosTopBar.jsx';
 import { getSectorConfig, SECTOR_CONFIGS } from '../../src/utils/sectorConfig.js';
 
@@ -16,7 +17,7 @@ const withParts = () => ({ ...getSectorConfig('retail'), features: { ...getSecto
 
 function bar(sectorKey, { user = admin, onOpenPage = vi.fn() } = {}) {
   const sectorConfig = sectorKey === 'parts' ? withParts() : getSectorConfig(sectorKey);
-  render(<PosTopBar storeName="متجر" sectorConfig={sectorConfig} activeShift={null} posSessionUser={user} attendance={{}} onOpenPage={onOpenPage} />);
+  render(<QueryClientProvider client={new QueryClient()}><PosTopBar storeName="متجر" sectorConfig={sectorConfig} activeShift={null} posSessionUser={user} attendance={{}} onOpenPage={onOpenPage} /></QueryClientProvider>);
   return onOpenPage;
 }
 

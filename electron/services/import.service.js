@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
@@ -20,7 +21,7 @@ function importProducts(rows) {
   let imported = 0;
   let skipped = 0;
 
-  const insertTransaction = db.transaction((items) => {
+  const insertTransaction = transactionOf(db).wrap((items) => {
     const session = getCurrentSession();
     const defaultWarehouseId = session?.centralRequest && session.warehouseId
       ? session.warehouseId
@@ -83,7 +84,7 @@ function importCustomers(rows) {
   let imported = 0;
   let skipped = 0;
 
-  const insertTransaction = db.transaction((items) => {
+  const insertTransaction = transactionOf(db).wrap((items) => {
     const insertCust = importRepo.prepareCustomerInsert();
     
     for (const item of items) {
@@ -111,7 +112,7 @@ function importSuppliers(rows) {
   let imported = 0;
   let skipped = 0;
 
-  const insertTransaction = db.transaction((items) => {
+  const insertTransaction = transactionOf(db).wrap((items) => {
     const insertSupp = importRepo.prepareSupplierInsert();
     
     for (const item of items) {

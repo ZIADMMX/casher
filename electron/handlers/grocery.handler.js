@@ -70,6 +70,10 @@ function registerGroceryHandlers() {
     return groceryService.getScaleConfig();
   });
 
+  safeHandle('grocery:setVariantPlu', (event, data) => {
+    return groceryService.setVariantPlu(data || {});
+  });
+
   safeHandle('grocery:saveScaleConfig', (event, data) => {
     return groceryService.saveScaleConfig(data || {});
   });
@@ -82,6 +86,8 @@ function registerGroceryHandlers() {
   safeHandle('grocery:createSpeedKey', (event, data) => {
     return groceryService.createSpeedKey(data || {});
   });
+
+  safeHandle('grocery:setSoldByWeight', (event, data) => groceryService.setSoldByWeight(data || {}));
 
   safeHandle('grocery:deleteSpeedKey', (event, id) => {
     return groceryService.deleteSpeedKey(id);

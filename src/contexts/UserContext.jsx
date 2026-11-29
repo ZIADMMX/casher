@@ -138,7 +138,7 @@ export function UserProvider({ children }) {
       );
       sessionStorage.removeItem('kashiear_user');
       localStorage.removeItem('kashiear_user');
-    } catch {}
+    } catch { /* storage or logout may be unavailable while ending the session */ }
 
     setCurrentUser(null);
 
@@ -148,7 +148,7 @@ export function UserProvider({ children }) {
       } else {
         await authApi.logout();
       }
-    } catch {}
+    } catch { /* storage or logout may be unavailable while ending the session */ }
   }, []);
 
   useEffect(() => {

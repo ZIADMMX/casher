@@ -18,12 +18,6 @@ function registerEnterpriseHandlers() {
     return enterpriseService.getBusinessProfiles();
   });
 
-  // Maintenance workshop: the board and warranty claims
-  const warranty = require('../services/warrantyClaims.service');
-  safeHandle('enterprise:getMaintenanceBoard', () => warranty.getMaintenanceBoard());
-  safeHandle('enterprise:getWarrantyClaims', (event, status) => warranty.getClaims(status));
-  safeHandle('enterprise:openWarrantyClaim', (event, payload) => warranty.openClaim(payload?.ticketId, payload?.reason));
-  safeHandle('enterprise:decideWarrantyClaim', (event, payload) => warranty.decideClaim(payload?.claimId, payload?.decision, payload?.note));
 
   safeHandle('enterprise:getActiveProfile', () => {
     return enterpriseService.getActiveBusinessProfile();
@@ -112,17 +106,6 @@ function registerEnterpriseHandlers() {
   safeHandle('enterprise:getWorkflowTickets', (event, payload) => {
     const { workflowId, statusKey } = payload || {};
     return enterpriseService.getWorkflowTickets(workflowId, statusKey);
-  });
-
-  safeHandle('enterprise:getUnbilledTickets', () => {
-    authService.requireAuth();
-    return enterpriseService.getUnbilledTickets();
-  });
-
-  safeHandle('enterprise:printTicketReceipt', (event, ticketId) => {
-    authService.requireAuth();
-    const html = require('../services/workshopReceipt.service').getReceiptHtml(ticketId);
-    return require('../services/print.service').printHtml(html, { silent: false });
   });
 
   safeHandle('enterprise:createWorkflowTicket', (event, ticketData) => {

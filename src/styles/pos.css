@@ -860,6 +860,7 @@
   min-height: 0;
   overflow-y: auto;
   padding-inline-end: var(--space-1);
+  padding-bottom: 5rem; /* the fixed smart dock floats at the bottom: the last row must be able to scroll clear of it */
 }
 
 .pos-products-error-card {

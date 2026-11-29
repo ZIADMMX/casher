@@ -133,7 +133,6 @@ const { registerLanHandlers } = require('./handlers/lan.handler');
 const { registerInventoryHandlers } = require('./handlers/inventory.handler');
 const { registerCentralClientHandlers } = require('./handlers/centralClient.handler');
 const { registerAppointmentsHandlers } = require('./handlers/appointments.handler');
-const { registerDentalHandlers } = require('./handlers/dental.handler');
 const { registerAIHandlers } = require('./handlers/ai.handler');
 const { registerAdaptiveAssistantHandlers } = require('./handlers/adaptiveAssistant.handler');
 const { registerChannelsHandlers } = require('./handlers/channels.handler');
@@ -280,6 +279,7 @@ function createWindow() {
       spellcheck: false, // تعطيل التدقيق اللغوي لتوفير الرام والمعالج
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true, // preload يستخدم 'electron' فقط، فالـ sandbox آمن ويحد من ضرر أي XSS
       devTools: !app.isPackaged,
     },
     show: false,
@@ -391,7 +391,6 @@ app.whenReady().then(async () => {
   registerLicenseHandlers();
   registerImportHandlers();
   registerAppointmentsHandlers();
-  registerDentalHandlers();
   registerSubscriptionsHandlers();
   registerGymTrainingHandlers();
   registerCommissionsHandlers();
@@ -472,6 +471,8 @@ app.whenReady().then(async () => {
   }, 24 * 60 * 60 * 1000);
   // ورشة السيارات: أوامر متأخرة ومواعيد صيانة مستحقة (إشعار ويندوز، مرة في اليوم لكل أمر).
   startSafeInterval('WorkshopAlerts', () => require('./services/autoWorkshop.service').checkWorkshopAlerts(), 10 * 60_000);
+  // إنذارات للأدمن: مخزون قرب ينفد، فواتير موردين وديون عملاء قرب موعدها، وتوصيات لتحسين الخزنة (مرة في اليوم لنفس المحتوى).
+  startSafeInterval('FinancialAlerts', () => require('./services/financialAlerts.service').checkFinancialAlerts(), 30 * 60_000);
   // الفاتورة الإلكترونية: ترسل المعلّق وتحدّث حالة المرسل. لا تعمل شيئًا قبل التفعيل.
   startSafeInterval('DeliveryInbox', () => require('./services/delivery.service').pollInbox(), 20_000);
   startSafeInterval('ReservationReminders', () => require('./services/reservations.service').checkDueReminders(), 60_000);

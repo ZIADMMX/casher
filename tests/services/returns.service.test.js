@@ -80,6 +80,12 @@ describe('returns.service.processReturn', () => {
     })).toThrow('لا يمكن إتمام عملية المرتجع أو الاستبدال لعدم وجود وردية مفتوحة');
   });
 
+  test('a returned carton puts all its pieces back on the shelf', () => {
+    salesRepo.getSaleItem.mockReturnValueOnce({ quantity: 3, unit_price: 100, stock_factor: 24 });
+    processReturn({ saleId: 9, variantId: 3, quantity: 1, reason: 'size' });
+    expect(inventoryRepo.applyStockChange).toHaveBeenCalledWith(expect.objectContaining({ variantId: 3, delta: 24, movementType: 'return' }));
+  });
+
   test('rejects returning more than the quantity sold minus previous returns', () => {
     expect(() => processReturn({
       saleId: 9,

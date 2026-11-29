@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 function getPromptData(tenantId, userId) {
   db.prepare(`
@@ -76,7 +77,7 @@ function getSector() {
 }
 
 function saveReview(tenantId, userId, review) {
-  const saveTransaction = db.transaction(() => {
+  const saveTransaction = transactionOf(db).wrap(() => {
     db.prepare(`
       INSERT INTO reviews (
         tenant_id, user_id, rating, tags, comment, status, sector, app_version, consent

@@ -1,5 +1,6 @@
 const mockRegisteredHandlers = new Map();
 
+jest.mock('../../electron/services/licenseGuard.service', () => ({ requireActiveLicense: jest.fn() }));
 jest.mock('electron', () => ({
   ipcMain: {
     handle: jest.fn((channel, handler) => mockRegisteredHandlers.set(channel, handler)),
@@ -41,6 +42,25 @@ describe('safeHandle IPC session context', () => {
     expect(authService.runWithSession).toHaveBeenCalledWith(session, expect.any(Function));
     expect(authService.requirePermission).toHaveBeenCalledWith('products.create');
     expect(handler).toHaveBeenCalledWith(event, payload);
+  });
+
+  test('read-only LAN status polls work before login without tripping the tamper path', async () => {
+    authService.getCurrentSession.mockReturnValue(null);
+    for (const channel of ['lan:getRealtimeStatus', 'lan:getStatus', 'lan:getLocalIps']) {
+      const handler = jest.fn(() => ({ ok: true }));
+      safeHandle(channel, handler);
+      await expect(mockRegisteredHandlers.get(channel)({ sender: { id: 1 } })).resolves.toEqual({ ok: true });
+    }
+    expect(authService.runWithSession).not.toHaveBeenCalled();
+  });
+
+  test('other LAN channels stay behind the admin check', async () => {
+    authService.getCurrentSession.mockReturnValue(null);
+    authService.requirePermission.mockImplementation(() => { throw new Error('يجب تسجيل الدخول أولاً'); });
+    const handler = jest.fn();
+    safeHandle('lan:startServer', handler);
+    await expect(mockRegisteredHandlers.get('lan:startServer')({ sender: { id: 1, send: jest.fn(), isDestroyed: () => false } })).rejects.toThrow();
+    expect(handler).not.toHaveBeenCalled();
   });
 
   test('rejects a protected handler when its window has no authenticated session', async () => {

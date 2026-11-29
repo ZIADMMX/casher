@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const { db, DATABASE_SCHEMA_VERSION } = require('../connection');
 const { initDatabase } = require('../initDatabase');
 const { backupBeforeMigration } = require('../preMigrationBackup');
@@ -65,7 +66,6 @@ const { ensureWebhooks } = require('./webhooks');
 const { ensureLoyalty } = require('./loyalty');
 const { ensureReservations } = require('./reservations');
 const { ensureDeliveryOrders } = require('./deliveryOrders');
-const { ensureWarrantyClaims } = require('./warrantyClaims');
 const { ensureGymTraining } = require('./gym');
 const { ensureAutoWorkshop } = require('./autoWorkshop');
 const { addColumnIfMissing } = require('./helpers');
@@ -153,7 +153,7 @@ function repairLegacySchemaDrift(dbInstance = db) {
 
   const left = findLegacySchemaDrift(dbInstance);
   if (left.length > 0) console.error(`[DB] ما زال ينقص بعد الإصلاح: ${describeDrift(left)}`);
-  else console.log('[DB] تم إصلاح أعمدة قاعدة البيانات الناقصة.');
+  else logInfo('[DB] تم إصلاح أعمدة قاعدة البيانات الناقصة.');
 }
 
 function runAllMigrations(dbInstance = db) {
@@ -165,11 +165,11 @@ function runAllMigrations(dbInstance = db) {
     return;
   }
 
-  console.log(`[DB] بدء فحص وترقية قاعدة البيانات (الإصدار الحالي: ${currentVersion} -> المستهدف: ${DATABASE_SCHEMA_VERSION})...`);
+  logInfo(`[DB] بدء فحص وترقية قاعدة البيانات (الإصدار الحالي: ${currentVersion} -> المستهدف: ${DATABASE_SCHEMA_VERSION})...`);
 
   // نسخة احتياطية قبل أي تغيير في الجداول: لو الترقية فشلت أو أفسدت شيئًا ترجع منها.
   const preMigrationBackup = backupBeforeMigration(dbInstance, currentVersion, DATABASE_SCHEMA_VERSION);
-  if (preMigrationBackup) console.log(`[DB] نسخة احتياطية قبل الترقية: ${preMigrationBackup}`);
+  if (preMigrationBackup) logInfo(`[DB] نسخة احتياطية قبل الترقية: ${preMigrationBackup}`);
 
   // إذا كانت قاعدة بيانات جديدة أو قديمة بدون schema، قم بتهيئتها
   initDatabase();
@@ -184,61 +184,61 @@ function runAllMigrations(dbInstance = db) {
   if (currentVersion < 3) {
     migrateCloudSyncV3(dbInstance);
     dbInstance.pragma('user_version = 3');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 3 (دعم المزامنة ومعرفات UUID).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 3 (دعم المزامنة ومعرفات UUID).');
   }
 
   if (currentVersion < 4) {
     migrateShiftsTable();
     dbInstance.pragma('user_version = 4');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 4 (ربط الوردية بسجل الحضور).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 4 (ربط الوردية بسجل الحضور).');
   }
 
   if (currentVersion < 5) {
     migrateKitchenOrdersV5(dbInstance);
     dbInstance.pragma('user_version = 5');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 5 (أوضاع طلبات المطاعم وحالة المطبخ).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 5 (أوضاع طلبات المطاعم وحالة المطبخ).');
   }
 
   if (currentVersion < 6) {
     migrateAdvancedCRMTables(dbInstance);
     dbInstance.pragma('user_version = 6');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 6 (وحدات CRM المتقدمة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 6 (وحدات CRM المتقدمة).');
   }
 
   if (currentVersion < 7) {
     migrateCourtsTables(dbInstance);
     dbInstance.pragma('user_version = 7');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 7 (دليل المحاكم).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 7 (دليل المحاكم).');
   }
 
   if (currentVersion < 8) {
     migrateLegalCaseArchiveFinance(dbInstance);
     dbInstance.pragma('user_version = 8');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 8 (أرشيف وماليات القضايا).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 8 (أرشيف وماليات القضايا).');
   }
 
   if (currentVersion < 9) {
     migrateCustomerPowerOfAttorneyTables(dbInstance);
     dbInstance.pragma('user_version = 9');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 9 (توكيلات الموكلين).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 9 (توكيلات الموكلين).');
   }
 
   if (currentVersion < 10) {
     migrateLegalClientInteractions(dbInstance);
     dbInstance.pragma('user_version = 10');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 10 (سجل تواصل قانوني مستقل).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 10 (سجل تواصل قانوني مستقل).');
   }
 
   if (currentVersion < 11) {
     migrateLegalCaseTasks(dbInstance);
     dbInstance.pragma('user_version = 11');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 11 (مهام ومتابعات القضايا).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 11 (مهام ومتابعات القضايا).');
   }
 
   if (currentVersion < 12) {
     migrateRevokedTokens(dbInstance);
     dbInstance.pragma('user_version = 12');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 12 (حفظ الجلسات الملغاة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 12 (حفظ الجلسات الملغاة).');
   }
 
   if (currentVersion < 13) {
@@ -250,7 +250,7 @@ function runAllMigrations(dbInstance = db) {
       SELECT role_key, 'inventory.view' FROM role_permissions WHERE permission_key = 'products.view'
     `).run();
     dbInstance.pragma('user_version = 13');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 13 (صلاحيات المخزون المستقلة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 13 (صلاحيات المخزون المستقلة).');
   }
 
   if (currentVersion < 14) {
@@ -259,14 +259,14 @@ function runAllMigrations(dbInstance = db) {
     ensureSalesLedgerGuards(dbInstance);
     backfillSaleItemCosts(dbInstance);
     dbInstance.pragma('user_version = 14');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 14 (قفل سجل المبيعات وتثبيت التكلفة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 14 (قفل سجل المبيعات وتثبيت التكلفة).');
   }
 
   if (currentVersion < 15) {
     // Kitchen status changes are recorded and can only move one step at a time.
     ensureKitchenLedger(dbInstance);
     dbInstance.pragma('user_version = 15');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 15 (سجل حركة المطبخ).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 15 (سجل حركة المطبخ).');
   }
 
   if (currentVersion < 16) {
@@ -274,7 +274,7 @@ function runAllMigrations(dbInstance = db) {
     // Cashiers can now open the catalog read-only (they already sell from it).
     ensureProductLedger(dbInstance);
     dbInstance.pragma('user_version = 16');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 16 (سجل تعديلات المنتجات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 16 (سجل تعديلات المنتجات).');
   }
 
   if (currentVersion < 17) {
@@ -296,7 +296,7 @@ function runAllMigrations(dbInstance = db) {
       })();
     }
     dbInstance.pragma('user_version = 17');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 17 (صلاحيات الكاشير ومدير الفرع).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 17 (صلاحيات الكاشير ومدير الفرع).');
   }
 
   if (currentVersion < 18) {
@@ -304,14 +304,14 @@ function runAllMigrations(dbInstance = db) {
     // database keeps current by itself (the v3 columns were never filled).
     ensureSyncMetadata(dbInstance);
     dbInstance.pragma('user_version = 18');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 18 (معرفات المزامنة وتاريخ آخر تعديل).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 18 (معرفات المزامنة وتاريخ آخر تعديل).');
   }
 
   if (currentVersion < 19) {
     // Restaurant tables: an open check per table, sent to the kitchen in rounds.
     ensureDiningTables(dbInstance);
     dbInstance.pragma('user_version = 19');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 19 (طاولات المطعم والحسابات المفتوحة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 19 (طاولات المطعم والحسابات المفتوحة).');
   }
 
   if (currentVersion < 20) {
@@ -319,7 +319,7 @@ function runAllMigrations(dbInstance = db) {
     addColumnIfMissing('sale_items', 'modifiers', 'TEXT', dbInstance);
     addColumnIfMissing('table_tab_items', 'modifiers', 'TEXT', dbInstance);
     dbInstance.pragma('user_version = 20');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 20 (إضافات الأصناف).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 20 (إضافات الأصناف).');
   }
 
   if (currentVersion < 21) {
@@ -327,14 +327,14 @@ function runAllMigrations(dbInstance = db) {
     addColumnIfMissing('sale_items', 'note', 'TEXT', dbInstance);
     addColumnIfMissing('table_tab_items', 'note', 'TEXT', dbInstance);
     dbInstance.pragma('user_version = 21');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 21 (ملاحظة الصنف للمطبخ).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 21 (ملاحظة الصنف للمطبخ).');
   }
 
   if (currentVersion < 22) {
     // Recipes: selling a menu item takes its ingredients out of stock.
     ensureRecipes(dbInstance);
     dbInstance.pragma('user_version = 22');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 22 (وصفات الأصناف وخصم المكونات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 22 (وصفات الأصناف وخصم المكونات).');
   }
 
   if (currentVersion < 23) {
@@ -342,60 +342,60 @@ function runAllMigrations(dbInstance = db) {
     addColumnIfMissing('sales', 'service_charge', 'REAL NOT NULL DEFAULT 0 CHECK(service_charge >= 0)', dbInstance);
     addColumnIfMissing('sales', 'delivery_address', 'TEXT', dbInstance);
     dbInstance.pragma('user_version = 23');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 23 (رسوم الخدمة وبيانات التوصيل).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 23 (رسوم الخدمة وبيانات التوصيل).');
   }
 
   if (currentVersion < 24) {
     // Split checks: each table line remembers the sale that paid it.
     allowSplitPayments(dbInstance);
     dbInstance.pragma('user_version = 24');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 24 (تقسيم فاتورة الطاولة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 24 (تقسيم فاتورة الطاولة).');
   }
 
   if (currentVersion < 25) {
     migrateCRMFieldsAndValues(dbInstance);
     dbInstance.pragma('user_version = 25');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 25 (قوائم اختيار للحقول المخصصة وقيمة العميل المحتمل وسبب الخسارة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 25 (قوائم اختيار للحقول المخصصة وقيمة العميل المحتمل وسبب الخسارة).');
   }
 
   if (currentVersion < 26) {
     migrateDailyMessages(dbInstance);
     dbInstance.pragma('user_version = 26');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 26 (رسائل اليوم).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 26 (رسائل اليوم).');
   }
 
   if (currentVersion < 27) {
     migratePayrollRules(dbInstance);
     dbInstance.pragma('user_version = 27');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 27 (أقساط السلف وبدل المواصلات وطريقة صرف المسير).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 27 (أقساط السلف وبدل المواصلات وطريقة صرف المسير).');
   }
 
   if (currentVersion < 28) {
     // مواعيد الطعن والمدد القانونية: أعمدة جديدة على جدول مهام القضايا.
     migrateLegalCaseTasks(dbInstance);
     dbInstance.pragma('user_version = 28');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 28 (مواعيد الطعن والمدد القانونية).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 28 (مواعيد الطعن والمدد القانونية).');
   }
 
   if (currentVersion < 29) {
     // طابور الفاتورة الإلكترونية (مصلحة الضرائب) وكود الصنف لدى المصلحة.
     ensureEInvoice(dbInstance);
     dbInstance.pragma('user_version = 29');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 29 (الفاتورة الإلكترونية).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 29 (الفاتورة الإلكترونية).');
   }
 
   if (currentVersion < 30) {
     // الإيصال الإلكتروني: نوع المستند وسلسلة uuid على نفس الطابور.
     ensureEInvoice(dbInstance);
     dbInstance.pragma('user_version = 30');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 30 (الإيصال الإلكتروني).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 30 (الإيصال الإلكتروني).');
   }
 
   if (currentVersion < 31) {
     // موافقة الواتساب ونسخة سياسة الخصوصية اللي العميل وافق عليها.
     ensurePrivacyConsent(dbInstance);
     dbInstance.pragma('user_version = 31');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 31 (موافقات حماية البيانات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 31 (موافقات حماية البيانات).');
   }
 
   if (currentVersion < 32) {
@@ -403,7 +403,7 @@ function runAllMigrations(dbInstance = db) {
     // فقيد الطابور بقى على (sale_id, return_id).
     ensureEInvoice(dbInstance);
     dbInstance.pragma('user_version = 32');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 32 (مستندات المرتجعات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 32 (مستندات المرتجعات).');
   }
 
   if (currentVersion < 33) {
@@ -411,7 +411,7 @@ function runAllMigrations(dbInstance = db) {
     // والفاتورة اللي اتحصّلت بيها.
     ensureWorkshopTickets(dbInstance);
     dbInstance.pragma('user_version = 33');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 33 (تحصيل تذاكر الورشة وضمان الإصلاح).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 33 (تحصيل تذاكر الورشة وضمان الإصلاح).');
   }
 
   if (currentVersion < 34) {
@@ -420,14 +420,14 @@ function runAllMigrations(dbInstance = db) {
     migrateCourtsTables(dbInstance);
     migrateLegalClientInteractions(dbInstance);
     dbInstance.pragma('user_version = 34');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 34 (ملف الموكل ومواعيد المحاكم ونتيجة الحكم).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 34 (ملف الموكل ومواعيد المحاكم ونتيجة الحكم).');
   }
 
   if (currentVersion < 35) {
     // حالة "مقروء" لكل مستخدم في الإشعارات العامة، ومفتاح يمنع تكرار نفس التنبيه.
     migrateNotificationReads(dbInstance);
     dbInstance.pragma('user_version = 35');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 35 (حالة قراءة الإشعارات لكل مستخدم).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 35 (حالة قراءة الإشعارات لكل مستخدم).');
   }
 
   if (currentVersion < 36) {
@@ -435,49 +435,49 @@ function runAllMigrations(dbInstance = db) {
     // الدالة فقط، وقواعد البيانات اللي على v35 كانت بتخرج بدري ومكانتش بتاخدها.
     ensureGymTraining(dbInstance);
     dbInstance.pragma('user_version = 36');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 36 (تجميد مؤقت وترقية باقات الجيم).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 36 (تجميد مؤقت وترقية باقات الجيم).');
   }
 
   if (currentVersion < 37) {
     // جدول أكواد QR العشوائية لأعضاء الجيم (gym_member_codes).
     ensureGymTraining(dbInstance);
     dbInstance.pragma('user_version = 37');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 37 (أكواد QR فريدة لأعضاء الجيم).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 37 (أكواد QR فريدة لأعضاء الجيم).');
   }
 
   if (currentVersion < 38) {
     // ورش السيارات: سيارات العملاء، أوامر الشغل وتذكيرات الصيانة.
     ensureAutoWorkshop(dbInstance);
     dbInstance.pragma('user_version = 38');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 38 (سيارات وأوامر شغل ورش السيارات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 38 (سيارات وأوامر شغل ورش السيارات).');
   }
 
   if (currentVersion < 39) {
     // سجل قراءات العدّاد وتتبع إرسال تذكيرات الصيانة.
     ensureAutoWorkshop(dbInstance);
     dbInstance.pragma('user_version = 39');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 39 (قراءات العدّاد وإرسال التذكيرات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 39 (قراءات العدّاد وإرسال التذكيرات).');
   }
 
   if (currentVersion < 40) {
     // ورقة استلام المركبة: الوقود، حالة الهيكل، المحتويات، التوقيع والصور.
     ensureAutoWorkshop(dbInstance);
     dbInstance.pragma('user_version = 40');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 40 (ورقة استلام المركبة).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 40 (ورقة استلام المركبة).');
   }
 
   if (currentVersion < 41) {
     // أوامر شراء القطع الناقصة لأوامر الشغل (parts_orders).
     ensureAutoWorkshop(dbInstance);
     dbInstance.pragma('user_version = 41');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 41 (أوامر شراء قطع الغيار).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 41 (أوامر شراء قطع الغيار).');
   }
 
   if (currentVersion < 42) {
     // تذكيرات صيانة ورش السيارات: تاريخ حجز العميل بعد التذكير.
     ensureAutoWorkshop(dbInstance);
     dbInstance.pragma('user_version = 42');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 42 (تذكيرات صيانة السيارات).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 42 (تذكيرات صيانة السيارات).');
   }
 
   if (currentVersion < 43) {
@@ -486,11 +486,33 @@ function runAllMigrations(dbInstance = db) {
     ensureLoyalty(dbInstance);
     ensureReservations(dbInstance);
     ensureDeliveryOrders(dbInstance);
-    ensureWarrantyClaims(dbInstance);
     ensureAutoWorkshop(dbInstance);
     ensureWebhooks(dbInstance);
     dbInstance.pragma('user_version = 43');
-    console.log('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 43 (نقاط الولاء، حجز الطاولات، طلبات الدليفري، مطالبات الضمان، متابعة العميل، إعادة محاولة الويب هوكس)');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 43 (نقاط الولاء، حجز الطاولات، طلبات الدليفري، مطالبات الضمان، متابعة العميل، إعادة محاولة الويب هوكس)');
+  }
+
+  if (currentVersion < 44) {
+    // Order date on purchase invoices: the gap to the receipt date is the supplier's real lead time (safety stock).
+    addColumnIfMissing('purchases', 'ordered_at', 'DATE', dbInstance);
+    dbInstance.pragma('user_version = 44');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 44 (تاريخ طلب البضاعة في فواتير الشراء).');
+  }
+
+  if (currentVersion < 45) {
+    // A branch cashier is bound to one branch; the LAN server trusts this, not a request header.
+    addColumnIfMissing('users', 'branch_id', 'INTEGER REFERENCES branches(id)', dbInstance);
+    dbInstance.pragma('user_version = 45');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 45 (ربط المستخدم بفرع).');
+  }
+
+  if (currentVersion < 46) {
+    // Scale labels: the divisor depends on the scale (grams, 10 g, whole pounds...), and the scale's PLU is its own code, not the SKU.
+    addColumnIfMissing('scale_barcode_configs', 'data_divisor', 'INTEGER', dbInstance);
+    addColumnIfMissing('product_variants', 'plu_code', 'TEXT', dbInstance);
+    dbInstance.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_variants_plu_code ON product_variants(plu_code) WHERE plu_code IS NOT NULL');
+    dbInstance.pragma('user_version = 46');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 46 (قاسم باركود الميزان وكود الميزان للصنف).');
   }
 
   // Earlier steps may rebuild the sales tables; make sure the guards exist at the end.
@@ -502,10 +524,9 @@ function runAllMigrations(dbInstance = db) {
   ensureLoyalty(dbInstance);
   ensureReservations(dbInstance);
   ensureDeliveryOrders(dbInstance);
-  allowVoidedItems(dbInstance);
-  ensureWarrantyClaims(dbInstance);
   ensureGymTraining(dbInstance);
   ensureAutoWorkshop(dbInstance);
+  allowVoidedItems(dbInstance);
   migrateIdempotencyTable(dbInstance);
   migrateIntelligenceTables(dbInstance);
 }

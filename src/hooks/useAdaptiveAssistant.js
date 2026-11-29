@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import * as aiApi from '../api/ai.js';
 
 /**
  * Custom React hook to interact with the Adaptive Intelligence system.
@@ -18,8 +19,8 @@ export function useAdaptiveAssistant({ currentScreen = null, userId = null } = {
   const track = useCallback(
     (actionType, entityType = null, entityId = null, metadata = {}) => {
       try {
-        if (window?.electronAPI?.trackAdaptiveEvent) {
-          window.electronAPI.trackAdaptiveEvent({
+        if (aiApi.trackAdaptiveEvent.isAvailable()) {
+          aiApi.trackAdaptiveEvent({
             userId,
             actionType,
             entityType,
@@ -40,11 +41,11 @@ export function useAdaptiveAssistant({ currentScreen = null, userId = null } = {
    */
   const fetchRecommendations = useCallback(
     async (limit = 5) => {
-      if (!window?.electronAPI?.getAdaptiveRecommendations) return [];
+      if (!aiApi.getAdaptiveRecommendations.isAvailable()) return [];
 
       setIsLoadingRecs(true);
       try {
-        const res = await window.electronAPI.getAdaptiveRecommendations({
+        const res = await aiApi.getAdaptiveRecommendations({
           userId,
           currentAction: currentScreen,
           limit,
@@ -67,12 +68,12 @@ export function useAdaptiveAssistant({ currentScreen = null, userId = null } = {
    */
   const checkAnomaly = useCallback(
     async ({ actionType, entityType = null, value, metricField = 'amount' }) => {
-      if (!window?.electronAPI?.checkAdaptiveAnomaly) {
+      if (!aiApi.checkAdaptiveAnomaly.isAvailable()) {
         return { isAnomaly: false, severity: 'none' };
       }
 
       try {
-        return await window.electronAPI.checkAdaptiveAnomaly({
+        return await aiApi.checkAdaptiveAnomaly({
           actionType,
           entityType,
           value: Number(value),

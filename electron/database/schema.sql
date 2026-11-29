@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
     working_hours TEXT,
     scheduled_start TEXT,
     scheduled_end TEXT,
+    branch_id INTEGER REFERENCES branches(id),
     profile_image TEXT,
     pay_type TEXT,
     pay_amount REAL,
@@ -88,6 +89,7 @@ CREATE TABLE IF NOT EXISTS products (
     category_id INTEGER,
     image_path TEXT,
     is_service INTEGER NOT NULL DEFAULT 0,
+    sold_by_weight INTEGER NOT NULL DEFAULT 0, -- بيتباع بالكيلو: الكاشير بيُسأل عن الوزن
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (category_id) REFERENCES categories(id)
@@ -108,6 +110,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
     stock_quantity REAL NOT NULL DEFAULT 0 CHECK(stock_quantity >= 0),
     low_stock_threshold REAL DEFAULT 5 CHECK(low_stock_threshold >= 0),  -- تنبيه لما الكمية توصل للرقم ده
     eta_item_code TEXT,                 -- كود الصنف لدى مصلحة الضرائب (EGS/GS1)
+    plu_code TEXT,                      -- كود الصنف على ملصق الميزان (فريد، منفصل عن SKU)
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT
 );
@@ -389,6 +392,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
     unit_cost REAL CHECK(unit_cost IS NULL OR unit_cost >= 0),  -- تكلفة الوحدة وقت البيع (الأرباح القديمة لا تتغير لو سعر الشراء اتغير)
     modifiers TEXT,                      -- نسخة JSON من إضافات الصنف [{name, price}]، وسعرها داخل unit_price
     note TEXT,                           -- ملاحظة حرة للمطبخ (من غير بصل، استوا زيادة)
+    stock_factor REAL NOT NULL DEFAULT 1, -- كام وحدة أساسية بتخرج من المخزون لكل وحدة مباعة (كرتونة 24 = 24)
     FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE,
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE SET NULL
 );
@@ -448,6 +452,7 @@ CREATE TABLE IF NOT EXISTS purchases (
     remaining_amount REAL NOT NULL DEFAULT 0 CHECK(remaining_amount >= 0),
     payment_status TEXT CHECK(payment_status IN ('paid', 'partial', 'unpaid')) DEFAULT 'unpaid',
     due_date DATETIME,
+    ordered_at DATE,
     notes TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT
@@ -1640,6 +1645,7 @@ CREATE TABLE IF NOT EXISTS scale_barcode_configs (
     prefix TEXT NOT NULL DEFAULT '20',        -- البادئة الشائعة (مثال: '20' أو '21' أو '99')
     plu_length INTEGER NOT NULL DEFAULT 5,    -- طول كود الصنف (عادة 4 أو 5 أرقام)
     encoding_type TEXT NOT NULL DEFAULT 'weight_grams' CHECK(encoding_type IN ('weight_grams', 'total_price')), -- مشفر بالوزن أو السعر الإجمالي
+    data_divisor INTEGER,                     -- قاسم الوزن/السعر المطبوع (NULL = 1000 للجرام، 100 للقروش)
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );

@@ -1,6 +1,6 @@
 /**
  * Unified Access Control Engine (DAC, MAC, ABAC, Rule-BAC)
- * محرك شامل للتحكم بالوصول الأمني يدعم كافة القطاعات (عيادة أسنان، ورش سيارات، جيم، مطاعم، تجزئة، بقالة، محاماة، صالونات، CRM)
+ * محرك شامل للتحكم بالوصول الأمني يدعم كافة القطاعات (ورش سيارات، جيم، مطاعم، تجزئة، بقالة، محاماة، صالونات، CRM)
  */
 
 // 1. MAC (Mandatory Access Control) Security Classifications
@@ -14,7 +14,6 @@ const MAC_LEVELS = {
 const DEFAULT_ROLE_CLEARANCE = {
   admin: MAC_LEVELS.RESTRICTED,      // المستوى 4 (أعلى تصريح)
   manager: MAC_LEVELS.CONFIDENTIAL,  // المستوى 3
-  doctor: MAC_LEVELS.CONFIDENTIAL,   // المستوى 3 (عيادة أسنان / طبي)
   lawyer: MAC_LEVELS.CONFIDENTIAL,   // المستوى 3 (محاماة واستشارات)
   engineer: MAC_LEVELS.CONFIDENTIAL, // المستوى 3 (مهندس صيانة ورش)
   accountant: MAC_LEVELS.CONFIDENTIAL, // المستوى 3 (حسابات وأرباح)
@@ -114,19 +113,6 @@ function evaluateABAC(subject, resource, action, environment = {}) {
 
   // فحص خصائص البيئة (Environment Attributes)
   const isShiftActive = Boolean(environment.hasActiveShift);
-  const isEmergency = Boolean(environment.isEmergency);
-
-  // 1. قطاع عيادة الأسنان (Dental Clinic / Maintenance):
-  if (sector === 'maintenance' || sector === 'dental') {
-    // قاعدة استثنائية: الحالات الطارئة تمنح الأطباء صلاحية القراءة والتعديل
-    if (isEmergency && (role === 'doctor' || subject?.isDoctor)) {
-      return { allowed: true, reason: 'تم منح الوصول بصفة طارئة للمريض (Emergency Medical Override)' };
-    }
-    // الكاشير وموظف الاستقبال لا يمكنهما تسجيل فواتير خارج وردية نشطة
-    if ((role === 'cashier' || role === 'receptionist') && (action === 'create_invoice' || action === 'refund') && !isShiftActive) {
-      return { allowed: false, reason: 'العمليات المالية للعيادة تتطلب وجود وردية عمل مفتوحة ونشطة' };
-    }
-  }
 
   // 2. قطاع ورش صيانة السيارات (Auto Workshop):
   if (sector === 'auto_workshop') {
@@ -196,7 +182,7 @@ const DEFAULT_RULES = [
         || resource?.type === 'users_management'
         || resource?.type === 'salaries'
         || resource?.type === 'roles_permissions';
-      if (isRestrictedTarget && subject?.role !== 'admin') {
+      if (isRestrictedTarget && subject && subject.role !== 'admin') { // no session at all is just "not logged in", not tampering
         return {
           passed: false,
           breach: true,
@@ -225,24 +211,6 @@ const DEFAULT_RULES = [
             reason: `استرداد مبلغ (${amount} ج.م) يتجاوز الحد المسموح (${maxThreshold} ج.م) ويتطلب موافقة المدير`,
           };
         }
-      }
-      return { passed: true };
-    },
-  },
-  // قاعدة 3: عيادة الأسنان - منع التعارض الزمني لكراسي العيادة
-  {
-    id: 'RULE_DENTAL_CHAIR_TIME_CONFLICT',
-    name: 'منع التعارض الزمني لكراسي العيادة',
-    sector: 'maintenance',
-    severity: 'medium',
-    evaluate: (subject, resource, action) => {
-      if (action === 'book_chair' && resource?.isSlotOccupied) {
-        return {
-          passed: false,
-          breach: false,
-          requiresRollback: true,
-          reason: 'كرسي العيادة محجوز بالفعل في هذا التوقيت الزمني',
-        };
       }
       return { passed: true };
     },

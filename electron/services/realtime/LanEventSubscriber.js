@@ -1,4 +1,5 @@
 'use strict';
+const { logInfo } = require('../logInfo');
 
 /**
  * LanEventSubscriber
@@ -93,7 +94,7 @@ class LanEventSubscriber {
       this.ws.on('open', () => {
         this.isConnected = true;
         this.reconnectAttempts = 0;
-        console.log(`[LanEventSubscriber] ✅ Connected to Master Server WebSocket: ${this.wsUrl}`);
+        logInfo(`[LanEventSubscriber] ✅ Connected to Master Server WebSocket: ${this.wsUrl}`);
         this._dispatchInternal({ type: 'SUBSCRIBER_CONNECTED', data: { wsUrl: this.wsUrl } });
       });
 

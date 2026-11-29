@@ -7,7 +7,6 @@ import SectorCardsStep from '../components/onboarding/SectorCardsStep.jsx';
 import CatalogPreviewStep from '../components/onboarding/CatalogPreviewStep.jsx';
 import ProvisioningStep from '../components/onboarding/ProvisioningStep.jsx';
 import LaunchSuccessStep from '../components/onboarding/LaunchSuccessStep.jsx';
-import DentalSetupStep from '../components/onboarding/DentalSetupStep.jsx';
 import * as settingsApi from '../api/settings.js';
 import '../components/onboarding/OnboardingWizard.css';
 import './InitialSetupPage.css';
@@ -364,7 +363,9 @@ export default function InitialSetupPage() {
                   className="launch-input launch-phone-input"
                   placeholder="010XXXXXXXX"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  inputMode="numeric"
+                  maxLength={11}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
                   required
                 />
               </div>
@@ -476,17 +477,13 @@ export default function InitialSetupPage() {
         {step === 'catalog' && (
           <div className="onboarding-step-wrapper" style={{ width: '100%' }}>
             <OnboardingStepper currentStep={2} />
-            {selectedSector === 'maintenance' ? (
-              <DentalSetupStep storeName={businessName} onBack={handleCatalogStepBack} onNext={handleCatalogStepNext} />
-            ) : (
-              <CatalogPreviewStep
-                sectorKey={selectedSector || 'retail'}
-                storeName={businessName}
-                customSectorName={customSectorName}
-                onBack={handleCatalogStepBack}
-                onNext={handleCatalogStepNext}
-              />
-            )}
+            <CatalogPreviewStep
+              sectorKey={selectedSector || 'retail'}
+              storeName={businessName}
+              customSectorName={customSectorName}
+              onBack={handleCatalogStepBack}
+              onNext={handleCatalogStepNext}
+            />
             {error && <div className="launch-error-banner" style={{ marginTop: '16px' }}>{error}</div>}
           </div>
         )}

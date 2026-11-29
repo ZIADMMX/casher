@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 /**
  * Commissions & Incentives Repository
@@ -124,7 +125,7 @@ function createPayout(userId, amount, paymentMethod = 'cash', notes = null, paid
     throw new Error('لا توجد عمولات معلقة مستحقة للصرف لهذا الموظف');
   }
 
-  const payoutTx = db.transaction(() => {
+  const payoutTx = transactionOf(db).wrap(() => {
     const totalPending = pendingEarnings.reduce((acc, curr) => acc + curr.commission_amount, 0);
     const payoutAmount = amount || totalPending;
 

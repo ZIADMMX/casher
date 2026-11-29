@@ -40,10 +40,7 @@ async function askToRestart() {
 function configureUpdater() {
   if (!app.isPackaged || process.platform !== 'win32') return;
 
-  // الافتراضي: GitHub Releases من إعداد build.publish اللي بيتحط جوه التطبيق وقت البناء.
-  // KASHIEAR_UPDATE_URL اختياري لو عايز سيرفر خاص بدل GitHub.
-  const updateUrl = process.env.KASHIEAR_UPDATE_URL;
-  if (updateUrl) autoUpdater.setFeedURL({ provider: 'generic', url: updateUrl });
+  // مصدر التحديث مثبّت وقت البناء (build.publish). مفيش override من متغير بيئة: أي حاجة تظبط بيئة المستخدم كانت تقدر تحوّل التحديثات لسيرفر تاني.
 
   autoUpdater.on('checking-for-update', () => log.info('Checking for updates.'));
   autoUpdater.on('update-available', (info) => log.info('Update available:', info.version));

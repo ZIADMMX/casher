@@ -13,6 +13,7 @@ const SettingsRepository = require('../../electron/repositories/settings.reposit
 const loyalty = require('../../electron/services/loyalty.service');
 
 let customerId;
+let variantIds = [];
 const setup = (values) => Object.entries({ loyalty_enabled: '1', loyalty_earn_per_100: '10', loyalty_redeem_value_per_100: '10', loyalty_min_redeem: '100', ...values })
   .forEach(([k, v]) => SettingsRepository.set(k, v));
 const points = () => db.prepare('SELECT loyalty_points AS p FROM customers WHERE id = ?').get(customerId).p;
@@ -21,6 +22,9 @@ beforeAll(() => {
   db.exec("DELETE FROM loyalty_ledger WHERE customer_id IN (SELECT id FROM customers WHERE phone = '01055550000')");
   db.exec("DELETE FROM customers WHERE phone = '01055550000'");
   customerId = Number(db.prepare("INSERT INTO customers (name, phone) VALUES ('عميل ولاء', '01055550000')").run().lastInsertRowid);
+  // each test file has its own empty database, so the returns below need real variants to point at
+  const productId = Number(db.prepare("INSERT INTO products (name) VALUES ('صنف ولاء')").run().lastInsertRowid);
+  variantIds = ['L1', 'L2'].map((sku) => Number(db.prepare('INSERT INTO product_variants (product_id, sku, purchase_price, selling_price, stock_quantity) VALUES (?, ?, 10, 15, 0)').run(productId, sku).lastInsertRowid));
 });
 afterAll(() => {
   db.prepare('DELETE FROM loyalty_ledger WHERE customer_id = ?').run(customerId);
@@ -113,13 +117,13 @@ describe('returns', () => {
     loyalty.recordSale({ customerId, saleId: sale, redeemPoints: 1000, earnBase: 0, paymentMethod: 'cash' }); // 1000 points = 100 EGP off, balance 0
     expect(points()).toBe(0);
 
-    db.prepare('INSERT INTO returns (sale_id, variant_id, quantity, refund_amount) VALUES (?, 1, 1, 450)').run(sale); // half of the 900 paid
+    db.prepare('INSERT INTO returns (sale_id, variant_id, quantity, refund_amount) VALUES (?, ?, 1, 450)').run(sale, variantIds[0]); // half of the 900 paid
     loyalty.reverseForReturn(sale, 450);
     expect(points()).toBe(500);
     loyalty.reverseForReturn(sale, 450); // same return processed again: nothing new
     expect(points()).toBe(500);
 
-    db.prepare('INSERT INTO returns (sale_id, variant_id, quantity, refund_amount) VALUES (?, 2, 1, 450)').run(sale);
+    db.prepare('INSERT INTO returns (sale_id, variant_id, quantity, refund_amount) VALUES (?, ?, 1, 450)').run(sale, variantIds[1]);
     loyalty.reverseForReturn(sale, 450);
     expect(points()).toBe(1000);
   });

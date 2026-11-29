@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const { db } = require('../connection');
 const { addColumnIfMissing } = require('./helpers');
 
@@ -136,11 +137,11 @@ function migrateShiftsTable() {
   `);
 
   if (addColumnIfMissing('sales', 'shift_id', 'INTEGER REFERENCES shifts(id)')) {
-    console.log('تم إضافة عمود shift_id لجدول sales');
+    logInfo('تم إضافة عمود shift_id لجدول sales');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_sales_shift ON sales(shift_id);');
 
-  console.log('تم التحقق من جداول الورديات ومصروفات الدرج');
+  logInfo('تم التحقق من جداول الورديات ومصروفات الدرج');
 }
 
 function migrateCommissionsTables() {
@@ -194,7 +195,7 @@ function migrateCommissionsTables() {
     CREATE INDEX IF NOT EXISTS idx_commission_earnings_sale ON commission_earnings(sale_id);
     CREATE INDEX IF NOT EXISTS idx_commission_earnings_payout ON commission_earnings(payout_id);
   `);
-  console.log('تم التحقق من جداول العمولات والحوافز (commissions)');
+  logInfo('تم التحقق من جداول العمولات والحوافز (commissions)');
 }
 
 // Payroll rules: advances paid back in monthly installments, a fixed transport

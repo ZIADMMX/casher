@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 /**
  * Enterprise Framework Repository
@@ -84,7 +85,7 @@ function getActiveBusinessProfile() {
 }
 
 function setActiveBusinessProfile(profileKey, enabledModuleKeys = null) {
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     const profile = db.prepare("SELECT key FROM business_profiles WHERE key = ?").get(profileKey);
     if (!profile) throw new Error('القالب التجاري المحدد غير موجود');
 
@@ -168,7 +169,7 @@ function getAllVariantAttributeValues() {
 }
 
 function saveVariantAttributeValues(variantId, valuesMap = {}, replaceAttributeIds = Object.keys(valuesMap)) {
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     if (replaceAttributeIds.length > 0) {
       const placeholders = replaceAttributeIds.map(() => '?').join(', ');
       db.prepare(
@@ -221,7 +222,7 @@ function createWorkflow(data) {
   `);
   const info = stmt.run(
     data.module_key || 'general',
-    data.entity_type || 'maintenance_ticket',
+    data.entity_type || 'general',
     data.name,
     data.description || null,
     data.business_profile_key || null,
@@ -319,7 +320,7 @@ function saveWorkflowTransitions(workflowId, transitionsArray) {
     VALUES (@workflow_id, @from_status_key, @to_status_key, @allowed_roles_json, @auto_action_type, @auto_action_payload_json, @sla_limit_hours, @sla_alert_message)
   `);
 
-  const runTx = db.transaction((list) => {
+  const runTx = transactionOf(db).wrap((list) => {
     deleteStmt.run(workflowId);
     for (const t of list) {
       insertStmt.run({
@@ -392,26 +393,6 @@ function updateTicketStatus(ticketId, workflowId, newStatusKey) {
   return getWorkflowTicketById(ticketId, workflowId);
 }
 
-// تذاكر لسه ما اتحصّلتش — دي اللي بتظهر للكاشير. مش مقيدة بمسار واحد لأن
-// الكاشير مش شايف المسارات.
-function getUnbilledTickets(limit = 100) {
-  return db.prepare('SELECT * FROM workflow_tickets WHERE sale_id IS NULL ORDER BY id DESC LIMIT ?').all(limit);
-}
-
-function getTicketById(ticketId) {
-  return db.prepare('SELECT * FROM workflow_tickets WHERE id = ?').get(ticketId) || null;
-}
-
-// القيد sale_id IS NULL هو اللي بيمنع تحصيل نفس التذكرة مرتين من جهازين.
-// بيرجّع عدد الصفوف اللي اتغيرت عشان البيع يقف لو كانت اتحصّلت قبل كده.
-function markTicketBilled(ticketId, saleId, warrantyUntil = null) {
-  return db.prepare(`
-    UPDATE workflow_tickets
-    SET sale_id = ?, warranty_until = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND sale_id IS NULL
-  `).run(saleId, warrantyUntil, ticketId).changes;
-}
-
 function deleteWorkflowTicket(ticketId) {
   db.prepare("DELETE FROM workflow_tickets WHERE id = ?").run(ticketId);
   return true;
@@ -472,7 +453,7 @@ function createRole(roleKey, roleName, description, isSystem = 0) {
 }
 
 function setRolePermissions(roleKey, permissionKeys = []) {
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     db.prepare("DELETE FROM role_permissions WHERE role_key = ?").run(roleKey);
     const stmt = db.prepare("INSERT INTO role_permissions (role_key, permission_key) VALUES (?, ?)");
     for (const key of permissionKeys) {
@@ -527,9 +508,6 @@ module.exports = {
   createWorkflowTicket,
   updateTicketStatus,
   deleteWorkflowTicket,
-  getUnbilledTickets,
-  getTicketById,
-  markTicketBilled,
   getAutomationRules,
   createAutomationRule,
   setAutomationRuleEnabled,

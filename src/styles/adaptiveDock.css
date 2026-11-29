@@ -5,7 +5,7 @@
   bottom: 1.5rem;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1050;
+  z-index: 900; /* below .modal-overlay (1000): a dialog must never sit under the dock */
   display: flex;
   align-items: center;
   gap: 0.75rem;

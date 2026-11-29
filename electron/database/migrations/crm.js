@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const { db } = require('../connection');
 const { assertNoNewForeignKeyViolations, foreignKeyViolationCounts } = require('./helpers');
 
@@ -120,7 +121,7 @@ function migrateCRMTables() {
     WHERE last_interaction_at IS NULL
       AND EXISTS (SELECT 1 FROM crm_interactions ci WHERE ci.customer_id = customers.id);
   `);
-  console.log('تم التحقق من جداول مركز اتصالات العملاء والـ CRM (crm)');
+  logInfo('تم التحقق من جداول مركز اتصالات العملاء والـ CRM (crm)');
 }
 
 function migrateAdvancedCRMTables(database = db) {

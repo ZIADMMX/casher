@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import SmartCrossSellBar from '../../src/components/pos/SmartCrossSellBar.jsx';
 import CashFlowRunwayCard from '../../src/components/financial/CashFlowRunwayCard.jsx';
-import DentalNoShowBadge from '../../src/components/dental/DentalNoShowBadge.jsx';
 import GymChurnAlertBadge from '../../src/components/gym/GymChurnAlertBadge.jsx';
 import LegalDeadlineCountdownBadge from '../../src/components/legal/LegalDeadlineCountdownBadge.jsx';
 import CaseProfitabilityCard from '../../src/components/legal/CaseProfitabilityCard.jsx';
@@ -76,37 +75,6 @@ describe('macOS Intelligence Frontend Widgets', () => {
     });
   });
 
-  describe('DentalNoShowBadge', () => {
-    it('renders no-show badge and toggles popover details on click', async () => {
-      window.electronAPI = {
-        calculateDentalNoShowRisk: vi.fn(async () => ({
-          isReliable: true,
-          attendancePercent: 35,
-          noShowRiskPercent: 65,
-          riskCategory: 'CRITICAL',
-          suggestedAction: 'احتمالية الحضور ضعيفة (< 40%): يوصى الاستقبال بالاتصال الهاتفي قبل الموعد بـ 4 ساعات.',
-          factors: [{ description: 'فارق الحجز طويل (20 يوم).' }],
-        })),
-      };
-
-      render(
-        <DentalNoShowBadge
-          patientId={101}
-          appointmentDate="2026-11-25T10:00:00"
-          patientPhone="01000000123"
-        />
-      );
-
-      await waitFor(() => expect(screen.getByText('خطر غياب 65%')).toBeTruthy());
-
-      // Click to open macOS popover
-      fireEvent.click(screen.getByText('خطر غياب 65%'));
-
-      expect(screen.getByText(/تحليل الحضور الإحصائي للموعد/)).toBeTruthy();
-      expect(screen.getByText(/فارق الحجز طويل/)).toBeTruthy();
-      expect(screen.getByText(/اتصال لتأكيد الحضور/)).toBeTruthy();
-    });
-  });
 
   describe('GymChurnAlertBadge', () => {
     it('renders churn risk alert badge and opens popover on hover/click', async () => {

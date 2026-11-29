@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 function recordAudit(entityType, entityId, action, changes, userId) {
   const tableExists = db.prepare(
@@ -336,7 +337,7 @@ function createCampaignReminders(campaign, criteria) {
     `حملة #${campaignId}: ${campaign.name}`
   ].filter(Boolean).join('\n');
 
-  const createReminders = db.transaction(() => {
+  const createReminders = transactionOf(db).wrap(() => {
     const customers = getCampaignAudience(criteria, campaignId);
     let createdCount = 0;
     for (const customer of customers) {

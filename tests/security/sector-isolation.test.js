@@ -10,7 +10,6 @@ describe('Sector Page Isolation Policies', () => {
     'grocery',
     'retail',
     'cafe_restaurant',
-    'maintenance',
     'subscriptions_gym',
     'salon_barbershop',
     'law_firm',
@@ -85,15 +84,6 @@ describe('Sector Page Isolation Policies', () => {
       expect(isBusinessProfilePageEnabled('subscriptions', 'cafe_restaurant')).toBe(false);
     });
 
-    test('Maintenance does NOT have cases, salon, appointments, subscriptions', () => {
-      expect(isBusinessProfilePageEnabled('cases', 'maintenance')).toBe(false);
-      expect(isBusinessProfilePageEnabled('salon', 'maintenance')).toBe(false);
-      expect(isBusinessProfilePageEnabled('appointments', 'maintenance')).toBe(false);
-      expect(isBusinessProfilePageEnabled('subscriptions', 'maintenance')).toBe(false);
-      // Allowed commissions for technicians
-      expect(isBusinessProfilePageEnabled('commissions', 'maintenance')).toBe(true);
-    });
-
     test('Workshop reports and service reminders exist in the auto workshop and in no other sector', () => {
       ['workshop-reports', 'service-reminders'].forEach((page) => {
         expect(isBusinessProfilePageEnabled(page, 'auto_workshop')).toBe(true);
@@ -109,13 +99,12 @@ describe('Sector Page Isolation Policies', () => {
     test('The auto workshop hides the commissions and general reports pages', () => {
       expect(isBusinessProfilePageEnabled('commissions', 'auto_workshop')).toBe(false);
       expect(isBusinessProfilePageEnabled('reports', 'auto_workshop')).toBe(false);
-      expect(isBusinessProfilePageEnabled('reports', 'maintenance')).toBe(true);
     });
 
     test('Vehicles and work orders pages belong to the auto workshop only', () => {
       expect(isBusinessProfilePageEnabled('vehicles', 'auto_workshop')).toBe(true);
       expect(isBusinessProfilePageEnabled('work-orders', 'auto_workshop')).toBe(true);
-      ['maintenance', 'subscriptions_gym', 'retail', 'custom'].forEach((profile) => {
+      ['subscriptions_gym', 'retail', 'custom'].forEach((profile) => {
         expect(isBusinessProfilePageEnabled('vehicles', profile)).toBe(false);
         expect(isBusinessProfilePageEnabled('work-orders', profile)).toBe(false);
       });
@@ -205,16 +194,9 @@ describe('Pages added with the restaurant and maintenance features', () => {
   test('reservations belong to the restaurant sector only', () => {
     ['reservations'].forEach((page) => {
       expect(isBusinessProfilePageEnabled(page, 'cafe_restaurant')).toBe(true);
-      ['retail', 'grocery', 'maintenance', 'auto_workshop', 'subscriptions_gym', 'salon_barbershop', 'law_firm', 'crm', 'custom'].forEach((profile) => {
+      ['retail', 'grocery', 'auto_workshop', 'subscriptions_gym', 'salon_barbershop', 'law_firm', 'crm', 'custom'].forEach((profile) => {
         expect(isBusinessProfilePageEnabled(page, profile)).toBe(false);
       });
-    });
-  });
-
-  test('the maintenance workshop screen belongs to the maintenance sector only', () => {
-    expect(isBusinessProfilePageEnabled('maintenance-workshop', 'maintenance')).toBe(true);
-    ['retail', 'grocery', 'cafe_restaurant', 'auto_workshop', 'subscriptions_gym', 'salon_barbershop', 'law_firm', 'crm', 'custom'].forEach((profile) => {
-      expect(isBusinessProfilePageEnabled('maintenance-workshop', profile)).toBe(false);
     });
   });
 });
@@ -222,7 +204,7 @@ describe('Pages added with the restaurant and maintenance features', () => {
 describe('Batches page', () => {
   test('the batches and expiry screen belongs to the grocery sector only', () => {
     expect(isBusinessProfilePageEnabled('batches', 'grocery')).toBe(true);
-    ['retail', 'cafe_restaurant', 'maintenance', 'auto_workshop', 'subscriptions_gym', 'salon_barbershop', 'law_firm', 'crm', 'custom'].forEach((profile) => {
+    ['retail', 'cafe_restaurant', 'auto_workshop', 'subscriptions_gym', 'salon_barbershop', 'law_firm', 'crm', 'custom'].forEach((profile) => {
       expect(isBusinessProfilePageEnabled('batches', profile)).toBe(false);
     });
   });

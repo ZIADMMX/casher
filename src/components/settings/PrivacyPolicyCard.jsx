@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import policy from '../../../shared/privacyPolicy.json';
 import { useSettings } from '../../contexts/SettingsContext.jsx';
-import LegalDocumentText, { fillPlaceholders, printLegalDocument } from '../LegalDocumentText.jsx';
+import LegalDocumentText, { escapeHtml, fillPlaceholders, printLegalDocument } from '../LegalDocumentText.jsx';
 
 // سياسة الخصوصية ونص الموافقة (قانون 151/2020): المحل محتاج يعرضهم للعميل
 // ويطبعهم، والنص الواحد ده هو نفسه اللي نسخته بتتسجل مع موافقة كل عميل.
@@ -26,7 +26,7 @@ export default function PrivacyPolicyCard() {
       subtitle: `${policy.law} · نسخة ${policy.version} · آخر تحديث ${policy.updatedAt}`,
       sections: policy.sections,
       values: store,
-      footer: `<div class="box"><h2>نص الموافقة</h2><p>${fillPlaceholders(policy.consentText, store)}</p>
+      footer: `<div class="box"><h2>نص الموافقة</h2><p>${fillPlaceholders(policy.consentText, store, escapeHtml)}</p>
         <p>الاسم: ............................ التوقيع: ............................ التاريخ: ....../....../..........</p></div>`,
     });
   }

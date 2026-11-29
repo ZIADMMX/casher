@@ -7,6 +7,7 @@ const editUnlock = require('./productEditUnlock.service');
 const { getCurrentSession, hasGrantedPermission } = require('./auth.service');
 const { findOrCreateByName } = require('./categories.service');
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const inventoryRepo = require('../repositories/inventory.repository');
 const {
   addProductVariantSchema,
@@ -138,7 +139,7 @@ function addProductWithVariant(data) {
 
   const categoryId = findOrCreateByName(input.categoryName);
 
-  const result = db.transaction(() => {
+  const result = transactionOf(db).wrap(() => {
     const productId = productsRepo.create({
       name: input.name,
       description: input.description,
@@ -196,7 +197,7 @@ function addVariantToProduct(productId, variantData) {
     throw new Error('المنتج غير موجود');
   }
 
-  const result = db.transaction(() => {
+  const result = transactionOf(db).wrap(() => {
     const variantId = variantsRepo.create({
       productId: product.id,
       size: variant.size,
@@ -234,7 +235,6 @@ function addVariantToProduct(productId, variantData) {
   return result;
 }
 
-function updateProduct(productId, data) {
 const MAX_BULK_VARIANTS = 200;
 const optionList = (value, label) => {
   const raw = Array.isArray(value) ? value : String(value ?? '').split(/[,،\n]+/);
@@ -297,6 +297,7 @@ function addVariantsBulk(productId, data = {}) {
   return { created: created.length, skipped: combos.length - fresh.length, variants: created };
 }
 
+function updateProduct(productId, data) {
   const access = requireProductAccess('products.edit');
   requireName(data);
   const input = updateProductSchema.validate({ productId, data });
@@ -315,7 +316,7 @@ function addVariantsBulk(productId, data = {}) {
   const categoryId = findOrCreateByName(next.categoryName);
   const reason = cleanReason(next.reason);
 
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     productsRepo.update(product.id, {
       name: next.name,
       description,
@@ -363,7 +364,7 @@ function deleteProduct(productId) {
   }
   if (product.is_active === 0) return { success: true };
 
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     productsRepo.archive(product.id);
     changeLog.record({
       ...actor(access),
@@ -405,7 +406,7 @@ function updateVariant(variantId, data) {
 
   const barcode = next.barcode?.trim() || variant.barcode || generateBarcode(variant.product_id, variant.id);
 
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     variantsRepo.update(variant.id, {
       size: next.size,
       color: next.color,
@@ -486,7 +487,7 @@ function deleteVariant(variantId) {
     throw new Error('لا يمكن حذف صنف له رصيد أو حركات مخزون أو معاملات مالية؛ احتفظ به للحفاظ على السجل');
   }
 
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     variantsRepo.remove(variant.id);
     changeLog.record({
       ...actor(access),
@@ -684,8 +685,8 @@ function getProductByBarcode(barcode) {
 
 module.exports = {
   addProductWithVariant,
-  addVariantToProduct,
   addVariantsBulk,
+  addVariantToProduct,
   updateProduct,
   deleteProduct,
   updateVariant,

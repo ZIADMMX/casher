@@ -10,4 +10,5 @@ export const getUserDetails = bridgeMethod('getUserDetails');
 export const getUserActivity = bridgeMethod('getUserActivity');
 export const resetUserPassword = bridgeMethod('resetUserPassword');
 export const toggleUserActive = bridgeMethod('toggleUserActive');
+export const setUserBranch = bridgeMethod('setUserBranch');
 export const removeUser = bridgeMethod('removeUser');

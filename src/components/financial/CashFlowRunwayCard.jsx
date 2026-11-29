@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import '../../styles/macosIntelligenceWidgets.css';
+import * as aiApi from '../../api/ai.js';
 
 // Minimalist SVG chart/trend icon
 function ChartTrendingSvg({ size = 18, className = '' }) {
@@ -72,8 +73,8 @@ export default function CashFlowRunwayCard() {
 
     async function fetchRunway() {
       try {
-        if (window?.electronAPI?.predictCashRunway) {
-          const res = await window.electronAPI.predictCashRunway({
+        if (aiApi.predictCashRunway.isAvailable()) {
+          const res = await aiApi.predictCashRunway({
             lookbackDays: 30,
             projectionDays: 60,
           });

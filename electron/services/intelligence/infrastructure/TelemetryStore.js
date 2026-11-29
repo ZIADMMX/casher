@@ -4,6 +4,7 @@ try {
 } catch {
   defaultDb = null;
 }
+const { transactionOf } = require('../../../database/transaction');
 
 /**
  * TelemetryStore
@@ -100,7 +101,7 @@ class TelemetryStore {
 
     try {
       const insert = this.insertStmt;
-      const insertMany = this.db.transaction((batch) => {
+      const insertMany = transactionOf(this.db).wrap((batch) => {
         let count = 0;
         for (const ev of batch) {
           if (!ev || typeof ev.actionType !== 'string') continue;

@@ -30,11 +30,13 @@ class DynamicSafetyStockEngine {
     lookbackDays = 14,
     leadTimeDays = 3,
     serviceLevelZ = 1.65,
+    leadTimeStdDays = 0, // no delivery history is stored yet: 0 keeps the old behaviour; set it per supplier once receipts are timed
   } = {}) {
     this.db = db;
     this.lookbackDays = Math.max(7, Math.min(60, Number(lookbackDays) || 14));
     this.leadTimeDays = Math.max(1, Math.min(30, Number(leadTimeDays) || 3));
     this.serviceLevelZ = Math.max(1.0, Math.min(3.0, Number(serviceLevelZ) || 1.65));
+    this.leadTimeStdDays = Math.max(0, Math.min(30, Number(leadTimeStdDays) || 0));
   }
 
   /**
@@ -70,8 +72,29 @@ class DynamicSafetyStockEngine {
    *   suggestedOrderQty: number
    * }}
    */
-  calculateMetricsForVariant(variantId, currentStock, customLeadTime = null) {
-    const L = customLeadTime ? Math.max(1, Number(customLeadTime)) : this.leadTimeDays;
+  // Days between ordering and receiving the last 10 purchases of this item. Needs 3+ timed receipts, else null.
+  _leadTimeHistory(variantId) {
+    if (!this.db || !variantId) return null;
+    try {
+      const days = this.db.prepare(`
+        SELECT julianday(date(p.created_at, 'localtime')) - julianday(p.ordered_at) AS d
+        FROM purchases p JOIN purchase_items pi ON pi.purchase_id = p.id
+        WHERE pi.variant_id = ? AND p.ordered_at IS NOT NULL
+        ORDER BY p.id DESC LIMIT 10`).all(variantId).map((r) => r.d).filter((d) => d >= 0);
+      if (days.length < 3) return null;
+      const mean = days.reduce((a, b) => a + b, 0) / days.length;
+      const variance = days.reduce((a, b) => a + (b - mean) ** 2, 0) / (days.length - 1);
+      return { mean: Math.min(30, Math.max(1, Number(mean.toFixed(1)))), std: Math.min(30, Number(Math.sqrt(variance).toFixed(2))) };
+    } catch {
+      return null;
+    }
+  }
+
+  calculateMetricsForVariant(variantId, currentStock, customLeadTime = null, customLeadTimeStd = null) {
+    // Real delivery history for this item (order date -> receipt date) wins over the defaults once there are enough receipts.
+    const history = customLeadTime || customLeadTimeStd != null ? null : this._leadTimeHistory(variantId);
+    const L = customLeadTime ? Math.max(1, Number(customLeadTime)) : (history ? history.mean : this.leadTimeDays);
+    const sigmaL = customLeadTimeStd == null ? (history ? history.std : this.leadTimeStdDays) : Math.max(0, Number(customLeadTimeStd) || 0);
     const stock = Math.max(0, Number(currentStock || 0));
 
     // Construct 14-day history array
@@ -110,7 +133,8 @@ class DynamicSafetyStockEngine {
     // Mathematical formulas:
     // SS = ⌈Z × σ_d × √L⌉
     // ROP = ⌈(d × L) + SS⌉
-    const rawSS = this.serviceLevelZ * stdDev * Math.sqrt(L);
+    // Full form: demand variation over the lead time plus delivery-time variation at average demand, SS = Z * sqrt(L*sd^2 + d^2*sigmaL^2).
+    const rawSS = this.serviceLevelZ * Math.sqrt(L * stdDev * stdDev + d * d * sigmaL * sigmaL);
     const safetyStock = Math.ceil(rawSS);
     const reorderPoint = Math.ceil((d * L) + safetyStock);
 

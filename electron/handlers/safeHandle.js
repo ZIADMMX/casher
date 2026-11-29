@@ -50,6 +50,10 @@ function notifyRateLimit(event, retryAfterMs, action, reason = 'rate_limit') {
  * OR
  * safeHandle('channel:name', schema, handler);
  */
+// Read-only LAN info the login screen and the connection badge poll (status, counts, this PC's own IPs). Treated as restricted admin traffic, a cashier or the login screen
+// would trip the tamper path (forced logout + critical audit row) on every poll.
+const PUBLIC_STATUS_CHANNELS = new Set(['lan:getRealtimeStatus', 'lan:getStatus', 'lan:getLocalIps']);
+
 function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
   const hasSchema = typeof maybeHandler === 'function';
   const schema = hasSchema ? schemaOrHandler : null;
@@ -88,7 +92,7 @@ function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
           throw error;
         }
       }
-      if (channel.startsWith('auth:') || channel.startsWith('central:') || channel.startsWith('license:')) {
+      if (channel.startsWith('auth:') || channel.startsWith('central:') || channel.startsWith('license:') || PUBLIC_STATUS_CHANNELS.has(channel)) {
         return await handler(event, ...args);
       }
 
@@ -117,7 +121,8 @@ function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
               : MAC_LEVELS.INTERNAL,
         };
 
-        const acResult = evaluateAccessControl({
+        // No session is plain "not logged in" (requirePermission below reports it); only a logged-in user can be accused of tampering.
+        const acResult = !session ? { allowed: true } : evaluateAccessControl({
           subject: session,
           resource: resourceMeta,
           action: actionName,

@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const subscriptionsRepo = require('./subscriptions.repository');
 
 /**
@@ -134,7 +135,7 @@ function updateOnboardingState(data) {
 }
 
 function activatePreset({ preset, storeName, customSectorName }) {
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     const setting = db.prepare(`
       INSERT INTO settings (key, value) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -224,7 +225,7 @@ function provisionSectorData({
   userId = null,
   username = 'admin',
 }) {
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     // 1. تحديث جدول الإعدادات العامة settings
     const saveSetting = db.prepare(`
       INSERT INTO settings (key, value) VALUES (?, ?)
@@ -420,14 +421,6 @@ function provisionSectorData({
       }
     }
 
-    // 6.2 عيادة الأسنان: تحميل الريبو بينشئ جداولها وقايمة الأسعار الافتراضية. مفيش مرضى تجريبيين، العيادة بتبدأ فاضية.
-    if (sectorKey === 'maintenance') {
-      try {
-        require('./dental.repository');
-      } catch (dErr) {
-        console.warn('Could not prepare dental tables:', dErr.message);
-      }
-    }
 
     // 7. تسجيل سجل تدقيق أمني (Audit Log)
     try {

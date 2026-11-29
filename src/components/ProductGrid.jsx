@@ -54,7 +54,7 @@ export function getCategoryIcon(catName = '', prodName = '', sectorKey = 'retail
   }
 
   // ورش وصيانة
-  if (sectorKey === 'maintenance' || text.includes('صيانة') || text.includes('تصليح') || text.includes('شاشة مكسورة') || text.includes('بطارية')) {
+  if (text.includes('صيانة') || text.includes('تصليح') || text.includes('شاشة مكسورة') || text.includes('بطارية')) {
     if (text.includes('بطارية')) return '🔋';
     if (text.includes('شاشة')) return '🖥️';
     return '🔧';

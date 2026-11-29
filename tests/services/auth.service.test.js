@@ -138,6 +138,7 @@ describe('auth.service', () => {
       systemRoleKey: null,
       permissions: ['*'],
       forcePasswordChange: false,
+      branchId: null,
     });
   });
 
@@ -230,6 +231,7 @@ describe('auth.service', () => {
       systemRoleKey: null,
       permissions: ['*'],
       forcePasswordChange: false,
+      branchId: null,
     });
   });
 

@@ -1,5 +1,6 @@
 // Case files: list, filter, create, update, delete and summary counts.
 const { db } = require('../../database/db');
+const { transactionOf } = require('../../database/transaction');
 const { getSessionsByCaseId } = require('./sessions');
 const { getTasksByCaseId } = require('./tasks');
 const { getDocumentsByCaseId } = require('./documents');
@@ -138,7 +139,7 @@ function getCaseById(id) {
 }
 
 function createCase(data) {
-  const create = db.transaction(() => {
+  const create = transactionOf(db).wrap(() => {
     const paidAmount = Number(data.paid_amount || 0);
     const res = db.prepare(`
       INSERT INTO legal_cases (

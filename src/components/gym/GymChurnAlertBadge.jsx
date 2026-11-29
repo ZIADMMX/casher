@@ -25,7 +25,8 @@ export default function GymChurnAlertBadge({
       setLoading(false);
       return;
     }
-    if (!customerId) return;
+    // The badge is optional: without the bridge it stays hidden instead of breaking the profile.
+    if (!customerId || !aiApi.evaluateGymMemberChurnRisk.isAvailable()) return;
 
     setLoading(true);
     aiApi

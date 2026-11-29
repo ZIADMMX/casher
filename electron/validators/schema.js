@@ -289,9 +289,13 @@ const v = {
 // Predefined POS Domain Schemas
 // ==========================================
 
+// Weighed goods (1.25 kg) are sold, bought and returned in fractions: up to 3 decimals, never more.
+const wholeMilli = (n) => Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6;
+const MILLI_MSG = 'الكمية لا تزيد عن 3 أرقام بعد العلامة العشرية';
+
 const saleItemSchema = v.object({
   variantId: v.any(),
-  quantity: v.number('الكمية غير صحيحة').int('الكمية يجب أن تكون عدداً صحيحاً').positive('الكمية يجب أن تكون أكبر من الصفر'),
+  quantity: v.number('الكمية غير صحيحة').refine(wholeMilli, MILLI_MSG).positive('الكمية يجب أن تكون أكبر من الصفر'),
   unitPrice: v.number('سعر الوحدة غير صحيح').nonnegative('سعر الوحدة لا يمكن أن يكون سالباً'),
 });
 
@@ -352,7 +356,7 @@ const purchasePriceField = () => v.number('سعر الشراء غير صحيح')
   .max(MAX_PRICE, 'سعر الشراء كبير جداً')
   .optional().nullable();
 const stockField = () => v.number('كمية المخزون غير صحيحة')
-  .int('الكمية يجب أن تكون عدداً صحيحاً')
+  .refine(wholeMilli, MILLI_MSG)
   .nonnegative('المخزون لا يمكن أن يكون سالباً')
   .max(MAX_PRICE, 'الكمية كبيرة جداً');
 
@@ -513,7 +517,7 @@ const purchaseItemSchema = v.object({
   product_name: v.string('اسم الصنف في فاتورة الشراء مطلوب').min(1, 'اسم الصنف مطلوب'),
   size: v.string().optional().nullable(),
   color: v.string().optional().nullable(),
-  quantity: v.number('الكمية غير صحيحة').int('الكمية يجب أن تكون عدداً صحيحاً').positive('الكمية يجب أن تكون أكبر من الصفر'),
+  quantity: v.number('الكمية غير صحيحة').refine(wholeMilli, MILLI_MSG).positive('الكمية يجب أن تكون أكبر من الصفر'),
   purchase_price: v.number('سعر الشراء غير صحيح').nonnegative('سعر الشراء لا يمكن أن يكون سالباً'),
   selling_price: v.number('سعر البيع غير صحيح').nonnegative('سعر البيع لا يمكن أن يكون سالباً').optional().nullable(),
   variant_id: v.any().optional().nullable(),
@@ -526,6 +530,7 @@ const createPurchaseSchema = v.object({
   totalAmount: v.number('إجمالي الفاتورة غير صحيح').nonnegative('إجمالي الفاتورة لا يمكن أن يكون سالباً').optional().nullable(),
   paidAmount: v.number('المبلغ المدفوع غير صحيح').nonnegative('المبلغ المدفوع لا يمكن أن يكون سالباً').optional().nullable(),
   dueDate: v.string().optional().nullable(),
+  orderedAt: v.string().optional().nullable(),
   notes: v.string().optional().nullable(),
 });
 
@@ -614,7 +619,7 @@ const positiveLimitSchema = v.number('الحد غير صحيح').int('الحد �
 const processReturnSchema = v.object({
   saleId: v.number('رقم الفاتورة مطلوب').positive('رقم الفاتورة غير صالح'),
   variantId: v.number('معرف الصنف المرتجع مطلوب').positive('معرف الصنف المرتجع غير صالح'),
-  quantity: v.number('الكمية المرتجعة غير صحيحة').int('الكمية المرتجعة يجب أن تكون عدداً صحيحاً').positive('الكمية المرتجعة يجب أن تكون 1 على الأقل'),
+  quantity: v.number('الكمية المرتجعة غير صحيحة').refine(wholeMilli, MILLI_MSG).positive('الكمية المرتجعة يجب أن تكون 1 على الأقل'),
   reason: v.string().optional().nullable(),
   mode: v.enum(['return', 'exchange']).optional().nullable(),
   exchangeVariantId: v.number().positive().optional().nullable(),

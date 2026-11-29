@@ -70,18 +70,19 @@ describe('FraudAndTheftSensor', () => {
     });
 
     it('passes compliant dataset that closely matches Benford distribution', () => {
-      // Natural dataset heavily weighted towards 1, 2, 3
-      const sample = [];
-      for (let i = 0; i < 30; i++) sample.push(100 + i);
-      for (let i = 0; i < 18; i++) sample.push(200 + i);
-      for (let i = 0; i < 13; i++) sample.push(300 + i);
-      for (let i = 0; i < 10; i++) sample.push(400 + i);
-      for (let i = 0; i < 8; i++) sample.push(500 + i);
-      for (let i = 0; i < 7; i++) sample.push(600 + i);
-      for (let i = 0; i < 6; i++) sample.push(700 + i);
-      for (let i = 0; i < 5; i++) sample.push(800 + i);
-      for (let i = 0; i < 5; i++) sample.push(900 + i);
+      // Natural dataset heavily weighted towards 1, 2, 3, spread over three orders of magnitude (Benford needs that)
+      const base = [];
+      for (let i = 0; i < 30; i++) base.push(100 + i);
+      for (let i = 0; i < 18; i++) base.push(200 + i);
+      for (let i = 0; i < 13; i++) base.push(300 + i);
+      for (let i = 0; i < 10; i++) base.push(400 + i);
+      for (let i = 0; i < 8; i++) base.push(500 + i);
+      for (let i = 0; i < 7; i++) base.push(600 + i);
+      for (let i = 0; i < 6; i++) base.push(700 + i);
+      for (let i = 0; i < 5; i++) base.push(800 + i);
+      for (let i = 0; i < 5; i++) base.push(900 + i);
 
+      const sample = base.map((v, i) => v * 10 ** (i % 3));
       const res = sensor.evaluateBenfordDistribution({ numbers: sample });
       expect(res.isReliable).toBe(true);
       expect(res.isSuspicious).toBe(false);
@@ -92,7 +93,7 @@ describe('FraudAndTheftSensor', () => {
     it('detects fabricated distribution (e.g. uniform digits 9)', () => {
       // Synthetic numbers where 90% start with digit 9
       const fabricated = [];
-      for (let i = 0; i < 90; i++) fabricated.push(9500 + i);
+      for (let i = 0; i < 90; i++) fabricated.push((9500 + i) * 10 ** (i % 3));
       for (let i = 0; i < 10; i++) fabricated.push(100 + i);
 
       const res = sensor.evaluateBenfordDistribution({ numbers: fabricated });

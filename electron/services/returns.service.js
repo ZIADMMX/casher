@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const returnsRepo = require('../repositories/returns.repository');
 const salesRepo = require('../repositories/sales.repository');
 const variantsRepo = require('../repositories/productVariants.repository');
@@ -8,7 +9,6 @@ const { requireAuth, getCurrentSession } = require('./auth.service');
 const inventoryRepo = require('../repositories/inventory.repository');
 const groceryRepo = require('../repositories/grocery.repository');
 const recipesRepo = require('../repositories/recipes.repository');
-
 const SettingsRepository = require('../repositories/settings.repository');
 const { localIso, parseLocalIso } = require('../utils/localDate');
 
@@ -20,6 +20,7 @@ function getReturnPolicy(sale, now = new Date()) {
   const ageDays = Math.round((parseLocalIso(localIso(now)) - parseLocalIso(localIso(soldAt))) / 86400000);
   return { windowDays, ageDays, outside: windowDays > 0 && ageDays > windowDays };
 }
+
 // نجيب فاتورة معينة برقمها عشان الكاشير يقدر يبحث عنها
 function findSale(saleId) {
   requireAuth();
@@ -67,11 +68,11 @@ function processReturn({
 
   const sale = salesRepo.getById(parsedSaleId);
   if (!sale) throw new Error('الفاتورة غير موجودة');
-
   const policy = getReturnPolicy(sale);
   if (policy.outside && session.role !== 'admin') {
     throw new Error(`مدة المرتجع (${policy.windowDays} يوم) انتهت، الفاتورة عمرها ${policy.ageDays} يوم. المرتجع بعد المدة بيتم من المدير`);
   }
+
   // نتأكد إن الصنف ده فعلاً جزء من الفاتورة دي
   const rawItem = salesRepo.getSaleItem(parsedSaleId, parsedVariantId);
   if (!rawItem) throw new Error('هذا الصنف غير موجود في الفاتورة المحددة');
@@ -102,15 +103,17 @@ function processReturn({
   let exchangePriceDifference = 0;
   let recordedExchangePaymentMethod = null;
 
-  const runTransaction = db.transaction(() => {
+  const runTransaction = transactionOf(db).wrap(() => {
     // 1. إرجاع الكمية للمخزون (الصنف المرتجع). A recipe item was cooked from its
     // ingredients; neither the dish nor the used ingredients go back on the shelf.
     const madeFromRecipe = recipesRepo.hasRecipe(parsedVariantId);
     if (!madeFromRecipe) {
+      // A returned carton puts the whole carton's pieces back, not one.
+      const baseQty = Math.round(parsedQty * (Number(rawItem.stock_factor) || 1) * 1000) / 1000;
       inventoryRepo.applyStockChange({
         warehouseId,
         variantId: parsedVariantId,
-        delta: parsedQty,
+        delta: baseQty,
         movementType: 'return',
         referenceType: 'return',
         userId: session.id,
@@ -118,7 +121,7 @@ function processReturn({
       });
       // إعادة تعبئة التشغيلة / الدفعة إذا كانت السلعة خاضعة للتشغيلات والصلاحيات
       try {
-        groceryRepo.restockBatchQuantity(parsedVariantId, parsedQty);
+        groceryRepo.restockBatchQuantity(parsedVariantId, baseQty);
       } catch (err) {
         console.warn('تنبيه: تعذر إعادة تعبئة تشغيلة المرتجع:', err.message);
       }

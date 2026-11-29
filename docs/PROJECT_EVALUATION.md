@@ -330,7 +330,7 @@
 - **الأجهزة ما اتجربتش:** طابعات المطبخ، الميزان، طابعة الباركود، درج الكاش.
 - **ملفات ما اتقرأتش بالكامل:** `services/ai/*`, `cloudSync`, `syncIngest`,
   `print.service`, `payroll.service`, `salon.repository`، معظم الـ 42 handler،
-  وباقي `central-server.js`، و`lib/boosthis-*` (vendored).
+  وباقي `central-server.js`.
 - **الواجهة ما اتعملهالش profiling:** أحكام إعادة الرسم مستنتجة من JSX، مش من
   React DevTools.
 - **الشغل غير المرفوع** في قطاع المحامي اتراجع للمشاكل المحددة فوق بس، مش مراجعة

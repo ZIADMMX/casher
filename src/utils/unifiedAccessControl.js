@@ -1,7 +1,7 @@
 /**
  * Frontend Unified Access Control Client & Hooks
  * واجهة التحكم بالوصول الموحدة للواجهة الأمامية (DAC, MAC, ABAC, Rule-BAC)
- * تدعم كافة القطاعات: عيادات الأسنان، ورش السيارات، الجيم، المطاعم، التجزئة، البقالة، المحاماة، الصالونات، CRM
+ * تدعم كافة القطاعات: ورش السيارات، الجيم، المطاعم، التجزئة، البقالة، المحاماة، الصالونات، CRM
  */
 
 export const MAC_LEVELS = {
@@ -14,7 +14,6 @@ export const MAC_LEVELS = {
 export const DEFAULT_ROLE_CLEARANCE = {
   admin: MAC_LEVELS.RESTRICTED,
   manager: MAC_LEVELS.CONFIDENTIAL,
-  doctor: MAC_LEVELS.CONFIDENTIAL,
   lawyer: MAC_LEVELS.CONFIDENTIAL,
   engineer: MAC_LEVELS.CONFIDENTIAL,
   accountant: MAC_LEVELS.CONFIDENTIAL,
@@ -74,14 +73,6 @@ export function checkABAC(user, resource, action, environment = {}) {
   const role = user?.role || 'cashier';
   const sector = environment.sector || resource?.sector || user?.sector || 'general';
   const isShiftActive = Boolean(environment.hasActiveShift);
-  const isEmergency = Boolean(environment.isEmergency);
-
-  // قطاع الأسنان
-  if (sector === 'maintenance' || sector === 'dental') {
-    if (isEmergency && (role === 'doctor' || user?.isDoctor)) {
-      return { allowed: true, reason: 'استثناء الطوارئ الطبية للمريض' };
-    }
-  }
 
   // قطاع الجيم
   if (sector === 'subscriptions_gym') {
@@ -147,16 +138,6 @@ export function checkRuleBAC(user, resource, action, environment = {}) {
         reason: `المبلغ (${amount} ج.م) يتجاوز سقف الاسترداد المسموح للكاشير بدون إذن المدير`,
       };
     }
-  }
-
-  // عيادة أسنان: حجز مزدوج
-  if (action === 'book_chair' && resource?.isSlotOccupied) {
-    return {
-      allowed: false,
-      breach: false,
-      requiresRollback: true,
-      reason: 'الكرسي محجوز بالفعل في هذا التوقيت الزمني',
-    };
   }
 
   // ورش سيارات: إنهاء بدون فحص

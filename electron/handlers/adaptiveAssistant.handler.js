@@ -8,9 +8,11 @@ const { SectorRuleEvaluator } = require('../services/intelligence/domain/SectorR
 const FraudAndTheftSensor = require('../services/intelligence/FraudAndTheftSensor');
 const MarketBasketEngine = require('../services/intelligence/MarketBasketEngine');
 const CashFlowRunwayPredictor = require('../services/intelligence/CashFlowRunwayPredictor');
-const DentalIntelligenceEngine = require('../services/intelligence/DentalIntelligenceEngine');
 const GymIntelligenceEngine = require('../services/intelligence/GymIntelligenceEngine');
 const LegalIntelligenceEngine = require('../services/intelligence/LegalIntelligenceEngine');
+const { InsightEngine } = require('../services/intelligence/insights/InsightEngine');
+const { OwnerDigest } = require('../services/intelligence/insights/OwnerDigest');
+const { db } = require('../database/db');
 
 const supplierAnomalyGuard = new SupplierAnomalyGuard();
 const adaptivePosAutoFill = new AdaptivePosAutoFill();
@@ -19,9 +21,10 @@ const sectorRuleEvaluator = new SectorRuleEvaluator();
 const fraudAndTheftSensor = new FraudAndTheftSensor();
 const marketBasketEngine = new MarketBasketEngine();
 const cashFlowRunwayPredictor = new CashFlowRunwayPredictor();
-const dentalIntelligenceEngine = new DentalIntelligenceEngine();
 const gymIntelligenceEngine = new GymIntelligenceEngine();
 const legalIntelligenceEngine = new LegalIntelligenceEngine();
+const insightEngine = new InsightEngine();
+const ownerDigest = new OwnerDigest({ db, engine: insightEngine });
 
 function registerAdaptiveAssistantHandlers() {
   /**
@@ -134,26 +137,19 @@ function registerAdaptiveAssistantHandlers() {
     return cashFlowRunwayPredictor.predictRunway(payload || {});
   });
 
+
   /**
-   * Dental No-Show Probability Engine
+   * Unified smart insights for a sector (same shape in every sector)
    */
-  safeHandle('dentalIntelligence:calculateNoShowRisk', (event, payload) => {
-    return dentalIntelligenceEngine.calculateNoShowProbability(payload || {});
+  safeHandle('insights:getSmartInsights', (event, payload) => {
+    const { sectorKey, limit } = payload || {};
+    return insightEngine.run(String(sectorKey || ''), { limit: Math.min(100, Math.max(1, Number(limit) || 30)) });
   });
 
   /**
-   * Dental Material & Procedure Margin Evaluator
+   * Morning summary text for the owner (the owner sends it from a wa.me link)
    */
-  safeHandle('dentalIntelligence:evaluateMaterialUsage', (event, payload) => {
-    return dentalIntelligenceEngine.evaluateProcedureMaterialUsage(payload || {});
-  });
-
-  /**
-   * Dental Live Appointment Risk Scoreboard
-   */
-  safeHandle('dentalIntelligence:getUpcomingAppointmentsRisk', (event, payload) => {
-    return dentalIntelligenceEngine.getUpcomingAppointmentsWithRisk(payload || {});
-  });
+  safeHandle('insights:getOwnerDigest', (event, payload) => ownerDigest.build(String(payload?.sectorKey || '')));
 
   /**
    * Gym Churn Predictor

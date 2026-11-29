@@ -4,24 +4,19 @@ const RESTAURANT_MODES = [
   { key: 'delivery', label: 'دليفري' },
 ];
 
-const MAINTENANCE_MODES = [
-  { key: 'quick_repair', label: 'صيانة فورية' },
-  { key: 'intake_ticket', label: 'استلام جهاز' },
-];
-
 export function getOrderModeLabel(sectorConfig, mode) {
   const features = sectorConfig?.features || {};
-  const modes = features.tableService ? RESTAURANT_MODES : features.maintenanceTicket ? MAINTENANCE_MODES : [];
+  const modes = features.tableService ? RESTAURANT_MODES : [];
   return modes.find((item) => item.key === mode)?.label || '';
 }
 
 /**
  * Segmented control for the sector's order modes: takeaway / dine-in / delivery for
- * restaurants, quick repair / device intake for maintenance shops. Renders nothing otherwise.
+ * restaurants. Renders nothing otherwise.
  */
 export default function OrderModeToggle({ sectorConfig, activeOrderMode, onSelectOrderMode }) {
   const features = sectorConfig?.features || {};
-  const modes = features.tableService ? RESTAURANT_MODES : features.maintenanceTicket ? MAINTENANCE_MODES : null;
+  const modes = features.tableService ? RESTAURANT_MODES : null;
   if (!modes) return null;
 
   return (

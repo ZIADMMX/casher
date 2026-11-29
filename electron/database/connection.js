@@ -17,16 +17,33 @@ const fallbackDataDir = (isDev && fs.existsSync(devDataDir))
   ? devDataDir
   : path.join(defaultAppData, 'kashiear');
 
+// Tests: every test file gets its own empty folder (jest isolates modules per file, so each load runs this),
+// so no file inherits another file's data. Folders of earlier runs are swept here; one still held
+// open (Windows) or younger than 10 minutes is left alone.
+function makeTestDataDir() {
+  const root = process.env.TEMP || require('node:os').tmpdir();
+  try {
+    for (const name of fs.readdirSync(root)) {
+      if (!/^kashiear-[A-Za-z0-9]{6}$/.test(name)) continue;
+      const old = path.join(root, name);
+      try {
+        if (Date.now() - fs.statSync(old).mtimeMs > 10 * 60 * 1000) fs.rmSync(old, { recursive: true, force: true });
+      } catch {}
+    }
+  } catch {}
+  return fs.mkdtempSync(path.join(root, 'kashiear-'));
+}
+
 const userDataDir = app?.getPath
   ? app.getPath('userData')
-  : (process.env.FOX_USER_DATA_DIR || process.env.FOX_E2E_USER_DATA_DIR || (process.env.NODE_ENV === 'test' ? path.join(process.env.TEMP || 'D:\\temp', 'kashiear') : fallbackDataDir));
+  : (process.env.FOX_USER_DATA_DIR || process.env.FOX_E2E_USER_DATA_DIR || (process.env.NODE_ENV === 'test' ? makeTestDataDir() : fallbackDataDir));
 if (userDataDir !== ':memory:' && !fs.existsSync(userDataDir)) {
   try { fs.mkdirSync(userDataDir, { recursive: true }); } catch {}
 }
 // Only the account running the app may read the database folder (skipped for tests, which use a shared temp folder).
 if (process.env.NODE_ENV !== 'test') require('../security/dataLock').lockToOwner(userDataDir);
 const dbPath = userDataDir === ':memory:' ? ':memory:' : path.join(userDataDir, 'shop.db');
-const DATABASE_SCHEMA_VERSION = 43;
+const DATABASE_SCHEMA_VERSION = 46;
 const SALES_SCHEMA_VERSION = 6;
 
 const DATABASE_LOCK_TIMEOUT_MS = 30000;

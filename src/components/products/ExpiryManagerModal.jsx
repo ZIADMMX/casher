@@ -33,7 +33,9 @@ export default function ExpiryManagerModal({
     prefix: '20',
     plu_length: 5,
     encoding_type: 'weight_grams',
+    data_divisor: '',
   });
+  const [pluForm, setPluForm] = useState({ variant_id: '', plu_code: '' });
 
   // أداة اختبار الباركود الحية
   const [testBarcode, setTestBarcode] = useState('2000142003505');
@@ -55,6 +57,7 @@ export default function ExpiryManagerModal({
             prefix: cfg.prefix || '20',
             plu_length: cfg.plu_length || 5,
             encoding_type: cfg.encoding_type || 'weight_grams',
+            data_divisor: cfg.data_divisor || '',
           });
         }
       }
@@ -128,11 +131,29 @@ export default function ExpiryManagerModal({
           prefix: updated.prefix || scaleForm.prefix,
           plu_length: updated.plu_length || scaleForm.plu_length,
           encoding_type: updated.encoding_type || scaleForm.encoding_type,
+          data_divisor: updated.data_divisor || '',
         });
       }
       setSuccessMsg('تم حفظ إعدادات ميزان الباركود الإلكتروني بنجاح ⚖️');
     } catch (err) {
       setErrorMsg(err.message || 'فشل حفظ إعدادات الميزان');
+    }
+  };
+
+  const handleSavePlu = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    if (!pluForm.variant_id) {
+      setErrorMsg('اختر الصنف أولاً');
+      return;
+    }
+    try {
+      const res = await groceryApi.setGroceryVariantPlu({ variantId: Number(pluForm.variant_id), pluCode: pluForm.plu_code });
+      setSuccessMsg(res?.pluCode ? `تم ربط كود الميزان ${res.pluCode} بالصنف` : 'تم إزالة كود الميزان من الصنف');
+      setPluForm({ variant_id: '', plu_code: '' });
+    } catch (err) {
+      setErrorMsg(err.message || 'فشل حفظ كود الميزان');
     }
   };
 
@@ -487,6 +508,21 @@ export default function ExpiryManagerModal({
                   </div>
                 </div>
 
+                <div className="form-field-group">
+                  <label className="form-label">قيمة الوحدة المطبوعة (القاسم):</label>
+                  <select
+                    className="fox-lux-input"
+                    value={scaleForm.data_divisor}
+                    onChange={(e) => setScaleForm({ ...scaleForm, data_divisor: e.target.value })}
+                  >
+                    <option value="">افتراضي (الوزن بالجرام، السعر بالقروش)</option>
+                    <option value={1}>1 — السعر بالجنيه بدون قروش</option>
+                    <option value={10}>10 — الوزن بوحدات 100 جرام أو السعر بالعشرة قروش</option>
+                    <option value={100}>100 — الوزن بوحدات 10 جرام أو السعر بالقروش</option>
+                    <option value={1000}>1000 — الوزن بالجرام</option>
+                  </select>
+                </div>
+
                 <button
                   type="submit"
                   className="fox-btn-primary"
@@ -494,6 +530,21 @@ export default function ExpiryManagerModal({
                 >
                   ✓ حفظ إعدادات الميزان
                 </button>
+              </form>
+
+              <form onSubmit={handleSavePlu} style={{ marginBottom: '24px', display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
+                <div className="form-field-group" style={{ flex: 2 }}>
+                  <label className="form-label">ربط كود الميزان (PLU) بصنف:</label>
+                  <select className="fox-lux-input" value={pluForm.variant_id} onChange={(e) => setPluForm({ ...pluForm, variant_id: e.target.value })}>
+                    <option value="">اختر الصنف...</option>
+                    {allVariants.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                </div>
+                <div className="form-field-group" style={{ flex: 1 }}>
+                  <label className="form-label">كود الميزان (فارغ = إزالة):</label>
+                  <input type="text" inputMode="numeric" className="fox-lux-input" value={pluForm.plu_code} onChange={(e) => setPluForm({ ...pluForm, plu_code: e.target.value })} />
+                </div>
+                <button type="submit" className="fox-btn-secondary" style={{ whiteSpace: 'nowrap' }}>حفظ الكود</button>
               </form>
 
               {/* أداة اختبار الباركود الحية */}

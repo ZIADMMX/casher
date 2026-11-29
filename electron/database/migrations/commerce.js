@@ -1,3 +1,4 @@
+const { logInfo } = require('../../services/logInfo');
 const { db } = require('../connection');
 const { addColumnIfMissing } = require('./helpers');
 
@@ -59,7 +60,9 @@ function migrateSuppliersTable() {
     CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase ON purchase_items(purchase_id);
     CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier ON supplier_payments(supplier_id);
   `);
-  console.log('تم التحقق من جداول الموردين وفواتير الشراء والمدفوعات');
+  // When the goods were ordered; created_at is when they arrived. The gap feeds the safety-stock lead time.
+  addColumnIfMissing('purchases', 'ordered_at', 'DATE');
+  logInfo('تم التحقق من جداول الموردين وفواتير الشراء والمدفوعات');
 }
 
 function migrateReturnsTable() {
@@ -71,11 +74,11 @@ function migrateReturnsTable() {
       ALTER TABLE returns ADD COLUMN exchange_variant_id INTEGER;
       ALTER TABLE returns ADD COLUMN user_id INTEGER;
     `);
-    console.log('تم تحديث جدول returns لدعم المرتجعات والاستبدال');
+    logInfo('تم تحديث جدول returns لدعم المرتجعات والاستبدال');
   }
 
   if (addColumnIfMissing('returns', 'shift_id', 'INTEGER REFERENCES shifts(id)')) {
-    console.log('تم إضافة عمود shift_id لجدول returns');
+    logInfo('تم إضافة عمود shift_id لجدول returns');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_returns_shift ON returns(shift_id);');
 
@@ -104,7 +107,7 @@ function migrateCustomersTable() {
   `);
 
   if (addColumnIfMissing('customer_payments', 'shift_id', 'INTEGER REFERENCES shifts(id)')) {
-    console.log('تم إضافة عمود shift_id لجدول customer_payments');
+    logInfo('تم إضافة عمود shift_id لجدول customer_payments');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_customer_payments_shift ON customer_payments(shift_id);');
 }
@@ -223,7 +226,7 @@ function migrateOrdersTables() {
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_sale ON orders(sale_id) WHERE sale_id IS NOT NULL');
   db.exec('CREATE INDEX IF NOT EXISTS idx_orders_vehicle_plate ON orders(vehicle_plate)');
-  console.log('تم التحقق من جداول مركز الطلبات والعمليات (orders)');
+  logInfo('تم التحقق من جداول مركز الطلبات والعمليات (orders)');
 }
 
 function migrateInventoryWarehouses() {

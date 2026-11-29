@@ -31,6 +31,29 @@ function ensureSafeStoredPath(filePath) {
   return absolutePath;
 }
 
+// The extension is only a name: check the first bytes really match it.
+const SIGNATURES = {
+  '.pdf': [0x25, 0x50, 0x44, 0x46],
+  '.png': [0x89, 0x50, 0x4e, 0x47],
+  '.jpg': [0xff, 0xd8, 0xff],
+  '.jpeg': [0xff, 0xd8, 0xff],
+  '.docx': [0x50, 0x4b, 0x03, 0x04],
+  '.xlsx': [0x50, 0x4b, 0x03, 0x04],
+};
+
+function contentMatchesExtension(filePath, extension) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const head = Buffer.alloc(8192);
+    const read = fs.readSync(fd, head, 0, head.length, 0);
+    const signature = SIGNATURES[extension];
+    if (signature) return signature.every((byte, i) => head[i] === byte);
+    return !head.subarray(0, read).includes(0); // csv/txt must be text, not binary
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function addAttachment(recordType, recordId, sourcePath, userId) {
   if (!['customer', 'company', 'lead', 'opportunity'].includes(recordType)) {
     throw new Error('نوع السجل غير صحيح');
@@ -47,6 +70,10 @@ function addAttachment(recordType, recordId, sourcePath, userId) {
   const stat = fs.statSync(sourcePath);
   if (!stat.isFile() || stat.size < 1 || stat.size > MAX_FILE_SIZE) {
     throw new Error('يجب أن يكون الملف أقل من 25 ميجابايت وغير فارغ');
+  }
+
+  if (!contentMatchesExtension(sourcePath, extension)) {
+    throw new Error('محتوى الملف لا يطابق نوعه');
   }
 
   const storageDirectory = getStorageDirectory();

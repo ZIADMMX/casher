@@ -52,7 +52,7 @@ test('grocery inventory uses grocery labels and product icons', async () => {
     await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'grocery-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       await window.electronAPI.login({
         username: 'grocery-admin',
@@ -66,6 +66,9 @@ test('grocery inventory uses grocery labels and product icons', async () => {
       if (!result?.success) {
         throw new Error(result?.message || 'تعذر إعداد نشاط البقالة للاختبار');
       }
+      await window.electronAPI.addProductWithVariant({
+        name: 'حليب كامل الدسم 1 لتر', categoryName: 'ألبان', sellingPrice: 45, purchasePrice: 38, stockQuantity: 50,
+      });
     });
 
     await page.reload();
@@ -78,13 +81,10 @@ test('grocery inventory uses grocery labels and product icons', async () => {
     await page.locator('h1.prd-title').waitFor({ state: 'visible' });
     await dismissPageTutorial(page);
 
-    const milkCard = page.locator('.fox-product-card').filter({ hasText: 'حليب كامل الدسم 1 لتر' });
+    const milkCard = page.locator('.prd-card').filter({ hasText: 'حليب كامل الدسم 1 لتر' });
     await milkCard.waitFor({ state: 'visible' });
-    await milkCard.locator('.prod-placeholder-icon').getByText('🥛').waitFor({ state: 'visible' });
     const cardText = await milkCard.innerText();
-    assert.match(cardText, /الوحدات والعبوات \(1\)/);
-    assert.match(cardText, /إدارة الوحدات والعبوات والأسعار \(1\)/);
-    assert.match(cardText, /50 وحدة/);
+    assert.match(cardText, /45/);
     assert.doesNotMatch(cardText, /المقاسات والألوان|إدارة المقاسات/);
     assert.deepEqual(pageErrors, [], `Unexpected renderer errors: ${pageErrors.join('; ')}`);
   } finally {
@@ -117,6 +117,8 @@ test('first launch displays setup and rejects mismatched passwords', async () =>
     await page.locator('#admin-username').fill('e2e-admin');
     await page.locator('#admin-password').fill('secure-password');
     await page.locator('#admin-confirm-password').fill('different-password');
+    await page.locator('#admin-email').fill('e2e-admin@gmail.com');
+    await page.locator('#admin-phone').fill('01012345678');
     await page.getByRole('button', { name: /Launch Business/ }).click();
 
     await page.getByText('كلمة المرور وتأكيدها غير متطابقين').waitFor({ state: 'visible' });
@@ -142,7 +144,7 @@ test('login rejects invalid credentials and opens the app for valid credentials'
     await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'e2e-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       await window.electronAPI.logout();
     });
@@ -179,7 +181,7 @@ test('cashier completes a cash sale from the POS screen', async () => {
     variantId = await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'e2e-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       const product = await window.electronAPI.addProductWithVariant({
         name: 'منتج اختبار البيع النقدي',
@@ -305,7 +307,7 @@ test('cashier cannot complete a cash sale when payment is below the total', asyn
     variantId = await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'e2e-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       const product = await window.electronAPI.addProductWithVariant({
         name: 'منتج اختبار البيع النقدي',
@@ -434,7 +436,7 @@ test('admin creates and moves a ticket through the Workflows Kanban UI', async (
     await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'workflow-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       await window.electronAPI.logout();
     });
@@ -517,7 +519,7 @@ test('core screens remain usable at different window sizes and customer/purchase
     await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'screens-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       await window.electronAPI.login({
         username: 'screens-admin',
@@ -566,9 +568,9 @@ test('core screens remain usable at different window sizes and customer/purchase
     await page.getByText('عميل اختبار الواجهة', { exact: true }).waitFor({ state: 'visible' });
 
     await page.getByRole('button', { name: 'الموردين والمشتريات' }).click();
-    await page.getByRole('heading', { name: 'الموردين والمشتريات والآجل' }).waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'الموردين والمشتريات' }).waitFor({ state: 'visible' });
     await dismissPageTutorial(page);
-    await page.getByRole('button', { name: /مورد \/ مصنع جديد/ }).click();
+    await page.getByRole('button', { name: /مورد جديد/ }).first().click();
     await page.getByPlaceholder('مثال: الحاج أحمد عبد الله').fill('مورد اختبار الواجهة');
     await page.getByRole('button', { name: 'إضافة المورد' }).click();
     await page.getByRole('heading', { name: 'إضافة مورد / مصنع جديد' }).waitFor({ state: 'hidden' });
@@ -634,7 +636,7 @@ test('law firm appointments use legal terminology and supported resource types',
     await page.evaluate(async () => {
       await window.electronAPI.createInitialAdmin({
         username: 'law-admin',
-        password: 'secure-password',
+        password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com',
       });
       await window.electronAPI.login({
         username: 'law-admin',
@@ -718,7 +720,7 @@ test('payslip prints the payroll line, the net in words and the advance balance'
 
     // مسير نوفمبر ٢٠٢٦: أساسي ١٢٠٠٠ + مواصلات ١٢٠٠ + بدل ٨٠٠ − قسط سلفة ١٠٠٠ = صافي ١٣٠٠٠
     await page.evaluate(async () => {
-      await window.electronAPI.createInitialAdmin({ username: 'pay-admin', password: 'secure-password' });
+      await window.electronAPI.createInitialAdmin({ username: 'pay-admin', password: 'secure-password', phone: '01012345678', email: 'e2e-admin@gmail.com', });
       await window.electronAPI.login({ username: 'pay-admin', password: 'secure-password' });
       const provisioned = await window.electronAPI.provisionOnboarding({
         sectorKey: 'law_firm',

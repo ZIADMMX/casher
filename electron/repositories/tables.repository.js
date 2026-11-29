@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const { parseModifiers, serializeModifiers } = require('../services/modifiers.service');
 
 const withModifiers = (rows) => rows.map((row) => ({ ...row, modifiers: parseModifiers(row.modifiers) }));
@@ -59,7 +60,7 @@ function getTabItems(tabId) {
 
 // One kitchen round with its items, all or nothing.
 function addRound(tabId, items, userId) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const roundId = db.prepare('INSERT INTO table_tab_rounds (tab_id, created_by) VALUES (?, ?)')
       .run(tabId, userId ?? null).lastInsertRowid;
     const insert = db.prepare(`
@@ -91,7 +92,6 @@ function closeTab(tabId, status, saleId = null) {
     UPDATE table_tabs SET status = ?, sale_id = ?, closed_at = CURRENT_TIMESTAMP
     WHERE id = ? AND status = 'open'
   `).run(status, saleId, tabId);
-}
   if (result.changes) {
     try {
       db.prepare("UPDATE table_reservations SET status = 'completed' WHERE tab_id = ? AND status = 'seated'").run(tabId);
@@ -116,6 +116,7 @@ function voidUnpaidItem(itemId, userId, reason) {
 
 function moveTab(tabId, toTableId) {
   return db.prepare("UPDATE table_tabs SET table_id = ? WHERE id = ? AND status = 'open'").run(toTableId, tabId);
+}
 
 // --- kitchen ---
 
@@ -175,7 +176,7 @@ function getRoundLastChange(roundId) {
 }
 
 function moveRound(roundId, fromStatus, toStatus, userId) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const result = db.prepare('UPDATE table_tab_rounds SET kitchen_status = ? WHERE id = ? AND kitchen_status = ?')
       .run(toStatus, roundId, fromStatus);
     if (!result.changes) throw new Error('الطلب اتحدث بالفعل من شاشة تانية');
@@ -209,10 +210,10 @@ function getRoundTicket(roundId) {
 }
 
 module.exports = {
-  getRoundTicket,
   getItem,
   voidUnpaidItem,
   moveTab,
+  getRoundTicket,
   getTables,
   getTable,
   addTable,

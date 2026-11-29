@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const { getDeviceId } = require('../security/deviceId');
 const { logError } = require('./logger.service');
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const Settings = require('../repositories/settings.repository');
 const { guardedFetch } = require('./circuitBreaker.service');
 
@@ -105,7 +106,7 @@ async function pushCustomersToCloud(options = {}) {
         SET is_synced = 1, synced_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `);
-      db.transaction(() => {
+      transactionOf(db).wrap(() => {
         for (const c of slice) {
           markSynced.run(c.id);
         }
@@ -168,7 +169,7 @@ async function pullCustomersFromCloud() {
       WHERE uuid = ?
     `);
 
-    db.transaction(() => {
+    transactionOf(db).wrap(() => {
       for (const c of cloudList) {
         const existing = findByUuid.get(c.uuid);
         if (existing) {

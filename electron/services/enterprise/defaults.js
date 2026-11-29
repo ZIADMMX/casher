@@ -35,17 +35,6 @@ const DEFAULT_PROFILES = [
     }
   },
   {
-    key: 'maintenance',
-    name: '🛠️ ورشة صيانة وخدمات (Maintenance & Repair)',
-    is_active: 0,
-    settings_json: {
-      attributes: ['device_type', 'imei_serial', 'fault_description', 'warranty_status'],
-      term_order: 'امر صيانة / تذكرة',
-      term_customer: 'صاحب الجهاز',
-      enabled_modules: ['crm', 'inventory', 'pos', 'commissions', 'reports', 'settings', 'enterprise']
-    }
-  },
-  {
     key: 'auto_workshop',
     name: '🚘 ورشة إصلاح سيارات (Auto Repair Workshop)',
     is_active: 0,
@@ -136,8 +125,8 @@ const PROFILE_BASELINE_MODULES = [
 
 const PRESET_ATTRIBUTE_KEYS = new Set([
   'size', 'color', 'brand', 'material', 'model', 'serial_number',
-  'warranty_months', 'device_type', 'imei_serial', 'fault_description',
-  'warranty_status', 'membership_number', 'access_level', 'personal_trainer',
+  'warranty_months', 'fault_description',
+  'membership_number', 'access_level', 'personal_trainer',
   'weight_kg', 'expiry_date', 'batch_number', 'car_make', 'car_model',
   'year', 'oem_number', 'milk_type', 'sweetness_level', 'extras',
   'vehicle_plate', 'odometer',

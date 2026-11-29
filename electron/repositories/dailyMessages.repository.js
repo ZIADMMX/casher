@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 // Each query returns the raw rows one kind of "today's message" is built from.
 // Only rows with a phone number: a message nobody can send is not offered.
@@ -94,7 +95,7 @@ function getLastSent() {
 }
 
 /** Marks the row sent and logs it on the CRM record, in one transaction. */
-const markSent = db.transaction(({ kind, refId, day, userId, record, title }) => {
+const markSent = transactionOf(db).wrap(({ kind, refId, day, userId, record, title }) => {
   const result = db.prepare(`
     INSERT OR IGNORE INTO daily_messages_sent (kind, ref_id, sent_on, user_id) VALUES (?, ?, ?, ?)
   `).run(kind, refId, day, userId || null);

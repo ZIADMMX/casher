@@ -1,3 +1,4 @@
+const { logInfo } = require('../services/logInfo');
 /**
  * SSL Certificate Manager — Kashiear POS
  *
@@ -259,7 +260,7 @@ function getOrCreateCert(userDataPath) {
   }
 
   // ── Generate new self-signed RSA-2048 + SHA-256 cert ────────────
-  console.log('[SSL] Generating self-signed certificate...');
+  logInfo('[SSL] Generating self-signed certificate...');
 
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -288,8 +289,8 @@ function getOrCreateCert(userDataPath) {
   writePrivateFile(keyPath, keyPem, 0o600);
   writePrivateFile(certPath, certPem, 0o644);
 
-  console.log(`[SSL] ✅ Certificate saved → ${certDir}`);
-  console.log(`[SSL] 📋 Install the public certificate "${certPath}" in the trusted root store on cashier terminals.`);
+  logInfo(`[SSL] ✅ Certificate saved → ${certDir}`);
+  logInfo(`[SSL] 📋 Install the public certificate "${certPath}" in the trusted root store on cashier terminals.`);
 
   _certCache = {
     key: keyPem,

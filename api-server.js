@@ -5,17 +5,6 @@
 
 require('dotenv').config();
 const https = require('node:https');
-let boosthis = null;
-let enableTelemetry = () => {};
-let mount = () => {};
-try {
-  const boost = require('@workspace/boosthis-runtime-node');
-  boosthis = boost.boosthis;
-  enableTelemetry = boost.enableTelemetry;
-  mount = boost.mount;
-} catch {
-  // Gracefully fallback when running under pure CommonJS test runner
-}
 
 const { isProduction } = require('./electron/security/securityHeaders');
 
@@ -30,15 +19,6 @@ if (isProd && require.main === module) {
   console.error('[SECURITY ERROR] Port 5000/5001 is closed in production to prevent local/network exposure.');
   console.error('[SECURITY ERROR] All production application communication is strictly isolated to Electron IPC.\n');
   process.exit(1);
-}
-
-// The monitoring dashboard and its telemetry are development tools; production sends nothing out and exposes no dashboard.
-if (!isProd) {
-  enableTelemetry({
-    installId: process.env.BOOSTHIS_INSTALL_ID,
-    inviteKey: process.env.BOOSTHIS_INVITE_KEY,
-    issuesOnly: true,
-  });
 }
 
 const express = require('express');
@@ -70,14 +50,6 @@ resilienceService.startSystemBackbone().catch((err) => {
 
 const app = express();
 app.disable('x-powered-by');
-
-// -------------------------------------------------------------
-// Boosthis Performance Monitoring & Local Dashboard
-// -------------------------------------------------------------
-if (!isProduction() && typeof boosthis === 'function') {
-  app.use(boosthis({ bubble: true }));
-  if (typeof mount === 'function') mount(app);
-}
 
 // -------------------------------------------------------------
 // Middleware: CORS

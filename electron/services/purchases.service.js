@@ -59,6 +59,7 @@ function createPurchase(data) {
     paidAmount,
     paymentMethod,
     dueDate: data.dueDate || null,
+    orderedAt: /^\d{4}-\d{2}-\d{2}$/.test(data.orderedAt || '') ? data.orderedAt : null,
     notes: data.notes ? data.notes.trim() : null,
     userId: session ? session.id : null,
     shiftId: activeShift ? activeShift.id : null,

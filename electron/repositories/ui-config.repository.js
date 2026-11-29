@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 /**
  * مستودع إعدادات واجهة المستخدم الديناميكية (Screen Designer)
@@ -147,7 +148,7 @@ function exportAllConfigs() {
 }
 
 function importAllConfigs(configData) {
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     for (const [scopeKey, config] of Object.entries(configData)) {
       const parts = scopeKey.split(':');
       const scope = parts[0];

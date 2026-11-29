@@ -16,6 +16,17 @@
  */
 
 const CircuitBreaker = require('./domain/CircuitBreaker');
+const { localIso, parseLocalIso } = require('../../utils/localDate');
+
+const DAY_MS = 86400000;
+const egp = (n) => Math.round(n).toLocaleString('en-US');
+// Whole days from today to a "YYYY-MM-DD..." date (negative = overdue); null when there is no usable date.
+function daysUntil(dateText) {
+  if (!dateText) return null;
+  const d = parseLocalIso(String(dateText).slice(0, 10));
+  if (Number.isNaN(d.getTime())) return null;
+  return Math.round((d.getTime() - parseLocalIso(localIso()).getTime()) / DAY_MS);
+}
 
 class CashFlowRunwayPredictor {
   /**
@@ -35,6 +46,109 @@ class CashFlowRunwayPredictor {
     } catch {
       return null;
     }
+  }
+
+  // Unpaid supplier invoices with the supplier's name and days left to the due date.
+  _payables(db) {
+    let names = new Map();
+    try { names = new Map(db.prepare('SELECT id, name FROM suppliers').all().map((r) => [r.id, r.name])); } catch {}
+    try {
+      return db.prepare(
+        `SELECT id, supplier_id, invoice_number, remaining_amount, due_date FROM purchases
+         WHERE remaining_amount > 0 AND payment_status != 'paid'`
+      ).all().map((p) => ({
+        id: p.id,
+        name: names.get(p.supplier_id) || 'مورد',
+        invoice: p.invoice_number || null,
+        amount: Number(p.remaining_amount || 0),
+        dueDate: p.due_date ? String(p.due_date).slice(0, 10) : null,
+        daysLeft: daysUntil(p.due_date),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  // Customers who owe the shop (credit sales - payments - returns), with the due date of the oldest unpaid credit sale (FIFO).
+  _receivables(db) {
+    try {
+      const owing = db.prepare(
+        `SELECT c.id, c.name,
+           ROUND(COALESCE((SELECT SUM(total_amount) FROM sales WHERE customer_id = c.id AND payment_method = 'credit'), 0)
+           - COALESCE((SELECT SUM(amount) FROM customer_payments WHERE customer_id = c.id), 0)
+           - COALESCE((SELECT SUM(r.refund_amount) FROM returns r JOIN sales s ON s.id = r.sale_id
+                       WHERE s.customer_id = c.id AND s.payment_method = 'credit' AND r.exchange_variant_id IS NULL), 0), 2) AS balance
+         FROM customers c WHERE c.is_active = 1`
+      ).all().filter((c) => c.balance > 0);
+      const salesOf = db.prepare("SELECT total_amount, due_date FROM sales WHERE customer_id = ? AND payment_method = 'credit' ORDER BY id");
+      return owing.map((c) => {
+        const sales = salesOf.all(c.id);
+        let paid = sales.reduce((a, x) => a + x.total_amount, 0) - c.balance; // payments are taken against the oldest sales first
+        let dueDate = null;
+        for (const sale of sales) {
+          if (paid >= sale.total_amount) { paid -= sale.total_amount; continue; }
+          paid = 0;
+          if (sale.due_date && (!dueDate || String(sale.due_date) < dueDate)) dueDate = String(sale.due_date).slice(0, 10);
+        }
+        return { id: c.id, name: c.name, amount: c.balance, dueDate, daysLeft: daysUntil(dueDate) };
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * What falls due within the next N days (overdue included), on both sides of the till:
+   * supplier invoices the shop must pay, and customer debts it should collect.
+   */
+  dueSoon({ days = 3 } = {}) {
+    return this.breaker.executeSync(
+      () => {
+        const db = this._getDb();
+        if (!db) return { payables: [], receivables: [] };
+        const soon = (x) => x.daysLeft !== null && x.daysLeft <= days;
+        const byDate = (a, b) => a.daysLeft - b.daysLeft;
+        return {
+          payables: this._payables(db).filter(soon).sort(byDate),
+          receivables: this._receivables(db).filter(soon).sort(byDate),
+        };
+      },
+      { payables: [], receivables: [] }
+    );
+  }
+
+  // Concrete steps to improve the till, from the forecast numbers. Most urgent first.
+  _recommendations({ status, deficitAmount, deficitDate, netDailyFlow, dailyRevenue, dailyExpenses, payables, receivables }) {
+    const out = [];
+    const atRisk = status === 'DEFICIT_NOW' || status === 'CRITICAL' || status === 'WARNING';
+    const overdueIn = receivables.filter((r) => r.daysLeft !== null && r.daysLeft < 0).sort((a, b) => b.amount - a.amount);
+    const owedTotal = receivables.reduce((a, r) => a + r.amount, 0);
+
+    if (overdueIn.length > 0) {
+      const total = overdueIn.reduce((a, r) => a + r.amount, 0);
+      out.push(`حصّل المديونيات المتأخرة: ${overdueIn.length} عميل بإجمالي ${egp(total)} ج.م، وأكبرهم ${overdueIn[0].name} (${egp(overdueIn[0].amount)} ج.م).`);
+    } else if (atRisk && owedTotal > 0) {
+      out.push(`عندك ${egp(owedTotal)} ج.م ديون عملاء: ابدأ بتحصيلها قبل موعد العجز.`);
+    }
+
+    if (atRisk && deficitAmount > 0) {
+      // The invoices due before the shortfall date, biggest first: renegotiating the first few can close the gap.
+      const before = payables.filter((p) => p.daysLeft !== null && (!deficitDate || p.dueDate <= deficitDate)).sort((a, b) => b.amount - a.amount);
+      let covered = 0;
+      const picks = [];
+      for (const p of before) { if (covered >= deficitAmount) break; picks.push(p); covered += p.amount; }
+      if (picks.length > 0) {
+        out.push(`اتفق مع ${picks.map((p) => p.name).join(' و')} على تأجيل أو تقسيط ${egp(covered)} ج.م لتغطية العجز المتوقع (${egp(deficitAmount)} ج.م).`);
+      } else {
+        out.push(`العجز المتوقع ${egp(deficitAmount)} ج.م: جهّز تمويلًا أو أجّل مشتريات غير ضرورية قبل ${deficitDate}.`);
+      }
+    }
+
+    if (dailyRevenue > 0 && dailyExpenses / dailyRevenue > 0.3) {
+      out.push(`المصروفات اليومية تمثل ${Math.round((dailyExpenses / dailyRevenue) * 100)}% من الإيراد: راجع بنود مصروفات الدرج.`);
+    }
+    if (netDailyFlow <= 0) out.push('التدفق اليومي الصافي صفر أو سالب: الصرف أكبر من المبيعات، ولن تتحسن الخزنة بدون رفع الإيراد أو خفض المصروفات.');
+    return out;
   }
 
   /**
@@ -217,10 +331,17 @@ class CashFlowRunwayPredictor {
           warningMessage = `تنبيه مبكر: قد تواجه عجز سيولة بعد ${runwayDays} يوماً بمبلغ ${deficitAmount.toLocaleString()} ج.م. يُنصح بجدولة المدفوعات أو تسريع تحصيل الآجل.`;
         }
 
+        const recommendations = this._recommendations({
+          status, deficitAmount, deficitDate, netDailyFlow, dailyRevenue, dailyExpenses,
+          payables: this._payables(db),
+          receivables: this._receivables(db),
+        });
+
         return {
           isReliable: true,
           status,
           severity,
+          recommendations,
           runwayDays: runwayDays === Infinity ? null : runwayDays,
           deficitDate,
           deficitAmount,

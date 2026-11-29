@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as aiApi from '../api/ai.js';
+import { openWhatsapp } from '../utils/whatsapp.js';
 import '../styles/recommendations.css';
 
 const URGENCY = { critical: 'عاجل', warning: 'قريبًا', moderate: 'متوسط', safe: 'آمن' };
 const SEVERITY = { danger: 'خطير', warning: 'تحذير', info: 'معلومة' };
+const INSIGHT_SEVERITY = { critical: 'عاجل', warning: 'مهم', info: 'فرصة' };
 const TABS = [
+  { key: 'smart', label: 'الأولويات الذكية' },
   { key: 'reorder', label: 'ماذا أشتري' },
   { key: 'dead', label: 'أصناف راكدة' },
   { key: 'anomalies', label: 'تنبيهات غير معتادة' },
@@ -14,33 +17,49 @@ const money = (n) => Number(n || 0).toLocaleString('ar-EG', { maximumFractionDig
 const variantName = (r) => [r.productName, r.size, r.color].filter(Boolean).join(' - ');
 
 // Read-only: every number comes from the ai:* handlers; nothing here writes.
-function RecommendationsPage() {
-  const [tab, setTab] = useState('reorder');
+function RecommendationsPage({ sectorKey = 'retail', onNavigate }) {
+  const [tab, setTab] = useState('smart');
   const [data, setData] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // UI-only preference: the owner's own number for the daily summary. Sending stays a manual tap in WhatsApp.
+  const [ownerPhone, setOwnerPhone] = useState(() => localStorage.getItem('owner_whatsapp') || '');
+
+  const sendDigest = async () => {
+    try {
+      const { text } = await aiApi.getOwnerDigest({ sectorKey });
+      openWhatsapp(ownerPhone, text);
+    } catch (err) {
+      setError(err.message || 'تعذر تجهيز الملخص');
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [reorder, dead, anomalies] = await Promise.all([
+      const [reorder, dead, anomalies, smart] = await Promise.all([
         aiApi.getPurchaseSuggestions(),
         aiApi.getDeadStockReport(),
         aiApi.getSalesAnomalies(),
+        aiApi.getSmartInsights({ sectorKey }),
       ]);
-      setData({ reorder, dead, anomalies });
+      setData({ reorder, dead, anomalies, smart });
       setError('');
     } catch (err) {
       setError(err.message || 'تعذر تحميل التوصيات');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sectorKey]);
 
   useEffect(() => { load(); }, [load]);
 
-  const { reorder, dead, anomalies } = data;
+  const { reorder, dead, anomalies, smart } = data;
+  const smartSupported = smart ? smart.supported : true;
+  const tabs = smartSupported ? TABS : TABS.filter((t) => t.key !== 'smart');
+  const activeTab = !smartSupported && tab === 'smart' ? 'reorder' : tab;
   const counts = {
+    smart: smart?.summary?.count,
     reorder: reorder?.totalItemsToReorder,
     dead: dead?.totalDeadVariants,
     anomalies: anomalies?.anomaliesCount,
@@ -53,21 +72,29 @@ function RecommendationsPage() {
           <h1>التوصيات الذكية</h1>
           <p>اقتراحات محسوبة من مبيعاتك ومخزونك الفعلي. للاطلاع فقط ولا تغيّر أي بيانات.</p>
         </div>
-        <button type="button" className="primary-btn" onClick={load} disabled={loading}>
-          {loading ? 'جارٍ التحديث...' : 'تحديث'}
-        </button>
+        <div className="rec-actions">
+          <input
+            className="rec-phone" inputMode="tel" placeholder="رقم واتساب صاحب المحل" aria-label="رقم واتساب صاحب المحل"
+            value={ownerPhone}
+            onChange={(e) => { setOwnerPhone(e.target.value); localStorage.setItem('owner_whatsapp', e.target.value); }}
+          />
+          <button type="button" className="primary-btn" onClick={sendDigest} disabled={!ownerPhone.trim()}>ملخص اليوم على واتساب</button>
+          <button type="button" className="primary-btn" onClick={load} disabled={loading}>
+            {loading ? 'جارٍ التحديث...' : 'تحديث'}
+          </button>
+        </div>
       </header>
 
       {error && <p className="rec-error" role="alert">{error}</p>}
 
       <div className="rec-tabs" role="tablist">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
-            aria-selected={tab === t.key}
-            className={`rec-tab${tab === t.key ? ' is-active' : ''}`}
+            aria-selected={activeTab === t.key}
+            className={`rec-tab${activeTab === t.key ? ' is-active' : ''}`}
             onClick={() => setTab(t.key)}
           >
             {t.label}{counts[t.key] != null ? ` (${counts[t.key]})` : ''}
@@ -75,7 +102,34 @@ function RecommendationsPage() {
         ))}
       </div>
 
-      {!loading && tab === 'reorder' && reorder && (
+      {!loading && activeTab === 'smart' && smart && (
+        <>
+          <p className="rec-summary">
+            قيمة ما على المحك: <strong>{money(smart.summary.totalImpactEGP)}</strong>
+            {' · '}كل بند محسوب من توقع الطلب على مبيعاتك الفعلية، والثقة بتقل لما بيانات الصنف تكون قليلة.
+          </p>
+          {smart.insights.length === 0 && <p className="rec-empty">مفيش حاجة محتاجة تدخّل دلوقتي.</p>}
+          <ul className="rec-insights">
+            {smart.insights.map((i) => (
+              <li key={i.id} className={`rec-insight rec-insight--${i.severity}`}>
+                <div className="rec-insight-head">
+                  <span className={`rec-badge rec-badge--${i.severity}`}>{INSIGHT_SEVERITY[i.severity]}</span>
+                  <strong>{i.title}</strong>
+                </div>
+                <p>{i.why}</p>
+                <div className="rec-insight-foot">
+                  <span>الأثر التقديري: {money(i.impactEGP)} · الثقة {Math.round(i.confidence * 100)}%</span>
+                  {i.action && onNavigate && (
+                    <button type="button" className="primary-btn" onClick={() => onNavigate(i.action.page)}>{i.action.label}</button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {!loading && activeTab === 'reorder' && reorder && (
         <>
           <p className="rec-summary">ميزانية الشراء التقديرية: <strong>{money(reorder.totalEstimatedBudget)}</strong></p>
           <RecTable
@@ -90,7 +144,7 @@ function RecommendationsPage() {
         </>
       )}
 
-      {!loading && tab === 'dead' && dead && (
+      {!loading && activeTab === 'dead' && dead && (
         <>
           <p className="rec-summary">
             رأس مال محبوس: <strong>{money(dead.totalTiedCapital)}</strong>
@@ -106,7 +160,7 @@ function RecommendationsPage() {
         </>
       )}
 
-      {!loading && tab === 'anomalies' && anomalies && (
+      {!loading && activeTab === 'anomalies' && anomalies && (
         <RecTable
           empty="لا توجد عمليات غير معتادة."
           head={['النوع', 'التفاصيل', 'الخطورة']}

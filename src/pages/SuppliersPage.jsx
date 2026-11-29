@@ -5,6 +5,7 @@ import * as purchasesApi from '../api/purchases.js';
 import * as inventoryApi from '../api/inventory.js';
 import LineIcon from '../components/icons/LineIcons.jsx';
 import '../styles/suppliers.css';
+import * as aiApi from '../api/ai.js';
 
 const PAGE_SIZE = 8;
 const money = (v) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -60,6 +61,7 @@ function SuppliersPage({ onNavigate }) {
     supplierId: '',
     invoiceNumber: '',
     dueDate: '',
+    orderedAt: '',
     notes: '',
     paidAmount: '',
     items: [
@@ -104,8 +106,8 @@ function SuppliersPage({ onNavigate }) {
     }
     // The stock aside is optional: a user without the stock permission simply does not see it.
     try {
-      if (window?.electronAPI?.getDynamicLowStock) {
-        const dynamicRows = await window.electronAPI.getDynamicLowStock({ onlyLowStock: true });
+      if (aiApi.getDynamicLowStock.isAvailable()) {
+        const dynamicRows = await aiApi.getDynamicLowStock({ onlyLowStock: true });
         if (Array.isArray(dynamicRows) && dynamicRows.length > 0) {
           setLowStock(dynamicRows);
           return;
@@ -266,6 +268,7 @@ function SuppliersPage({ onNavigate }) {
       supplierId: suppliers[0]?.id || '',
       invoiceNumber: '',
       dueDate: '',
+      orderedAt: '',
       notes: '',
       paidAmount: '0',
       items: [
@@ -363,8 +366,8 @@ function SuppliersPage({ onNavigate }) {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        if (window?.electronAPI?.verifySupplierInvoice) {
-          const res = await window.electronAPI.verifySupplierInvoice({
+        if (aiApi.verifySupplierInvoice.isAvailable()) {
+          const res = await aiApi.verifySupplierInvoice({
             supplierId: purchaseForm.supplierId,
             totalAmount: purchaseCalculatedTotal,
             items: purchaseForm.items,
@@ -408,7 +411,7 @@ function SuppliersPage({ onNavigate }) {
         selling_price: variant?.selling_price ? String(variant.selling_price) : '',
       });
     }
-    setPurchaseForm({ supplierId: suppliers[0]?.id || '', invoiceNumber: '', dueDate: '', notes: '', paidAmount: '0', items });
+    setPurchaseForm({ supplierId: suppliers[0]?.id || '', invoiceNumber: '', dueDate: '', orderedAt: '', notes: '', paidAmount: '0', items });
     setShowNewPurchaseModal(true);
   };
 
@@ -437,6 +440,7 @@ function SuppliersPage({ onNavigate }) {
         totalAmount: purchaseCalculatedTotal,
         paidAmount: Number(purchaseForm.paidAmount || 0),
         dueDate: purchaseForm.dueDate || null,
+        orderedAt: purchaseForm.orderedAt || null,
         notes: purchaseForm.notes,
       });
 
@@ -813,6 +817,9 @@ function SuppliersPage({ onNavigate }) {
                 </label>
                 <label className="sp-field"><span>رقم فاتورة المورد</span>
                   <input type="text" dir="ltr" placeholder="اختياري، مثل A-77310" value={purchaseForm.invoiceNumber} onChange={(e) => setPurchaseForm({ ...purchaseForm, invoiceNumber: e.target.value })} />
+                </label>
+                <label className="sp-field"><span>تاريخ طلب البضاعة (لحساب مدة التوريد)</span>
+                  <input type="date" dir="ltr" value={purchaseForm.orderedAt} onChange={(e) => setPurchaseForm({ ...purchaseForm, orderedAt: e.target.value })} />
                 </label>
                 <label className="sp-field"><span>تاريخ استحقاق الآجل</span>
                   <input type="date" dir="ltr" value={purchaseForm.dueDate} onChange={(e) => setPurchaseForm({ ...purchaseForm, dueDate: e.target.value })} />

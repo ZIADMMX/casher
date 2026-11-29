@@ -1,5 +1,6 @@
 const mockRegisteredHandlers = new Map();
 
+jest.mock('../../electron/services/licenseGuard.service', () => ({ requireActiveLicense: jest.fn() }));
 jest.mock('electron', () => ({
   ipcMain: {
     handle: jest.fn((channel, handler) => mockRegisteredHandlers.set(channel, handler)),

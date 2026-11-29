@@ -1,5 +1,6 @@
 // Turns reorder suggestions into an unpaid purchase draft.
 const { db } = require('../../database/db');
+const { transactionOf } = require('../../database/transaction');
 const aiRepo = require('../../repositories/ai.repository');
 
 // -------------------------------------------------------------
@@ -10,7 +11,7 @@ function createPurchaseDraftFromSuggestions(suggestedItems = [], supplierId = nu
     throw new Error('يرجى تحديد الأصناف المطلوبة لإنشاء أمر الشراء');
   }
 
-  const runTx = db.transaction(() => {
+  const runTx = transactionOf(db).wrap(() => {
     // تحديد مورد
     let targetSupplierId = supplierId;
     if (!targetSupplierId) {

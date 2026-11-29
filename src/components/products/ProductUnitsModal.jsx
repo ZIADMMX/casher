@@ -11,7 +11,11 @@ export default function ProductUnitsModal({
   onClose,
   productVariant,
   productName,
+  soldByWeight = false,
+  onSoldByWeightChange,
 }) {
+  const [weightChecked, setWeightChecked] = useState(Boolean(soldByWeight));
+  useEffect(() => setWeightChecked(Boolean(soldByWeight)), [soldByWeight]);
   const [units, setUnits] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -104,6 +108,18 @@ export default function ProductUnitsModal({
     }
   };
 
+  const handleToggleWeight = async (checked) => {
+    setErrorMsg('');
+    setWeightChecked(checked); // shown at once, put back if saving fails
+    try {
+      await groceryApi.setGrocerySoldByWeight({ variantId: productVariant.id, soldByWeight: checked });
+      onSoldByWeightChange?.(checked);
+    } catch (err) {
+      setWeightChecked(!checked);
+      setErrorMsg(err.message || 'تعذر حفظ طريقة البيع');
+    }
+  };
+
   const handleDeleteUnit = async (unitId, unitName) => {
     if (!window.confirm(`هل أنت متأكد من حذف وحدة "${unitName}"؟`)) return;
     try {
@@ -168,6 +184,11 @@ export default function ProductUnitsModal({
               </div>
             </div>
           </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', fontWeight: 700, color: '#334155', cursor: 'pointer' }}>
+            <input type="checkbox" checked={weightChecked} onChange={(e) => handleToggleWeight(e.target.checked)} />
+            بيتباع بالوزن (الكاشير يدخل الكيلو عند البيع، والسعر هنا لسعر الكيلو)
+          </label>
 
           {/* قائمة الوحدات المضافة حالياً */}
           <div style={{ marginBottom: '20px' }}>

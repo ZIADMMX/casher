@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 /**
  * Grocery & Supermarket Repository
@@ -127,7 +128,7 @@ function getExpiringBatches(daysAhead = 30) {
       p.name as product_name,
       pv.sku,
       pv.barcode,
-      CAST((julianday(b.expiry_date) - julianday('now', 'localtime')) AS INTEGER) as days_remaining
+      CAST(julianday(date(b.expiry_date)) - julianday(date('now', 'localtime')) AS INTEGER) as days_remaining
     FROM product_batches b
     JOIN product_variants pv ON b.variant_id = pv.id
     JOIN products p ON pv.product_id = p.id
@@ -145,7 +146,7 @@ function getExpiredBatches() {
       p.name as product_name,
       pv.sku,
       pv.barcode,
-      CAST((julianday('now', 'localtime') - julianday(b.expiry_date)) AS INTEGER) as days_expired
+      CAST(julianday(date('now', 'localtime')) - julianday(date(b.expiry_date)) AS INTEGER) as days_expired
     FROM product_batches b
     JOIN product_variants pv ON b.variant_id = pv.id
     JOIN products p ON pv.product_id = p.id
@@ -178,7 +179,7 @@ function getExpiredBatchWarning(variantId) {
 }
 
 function deductFifoBatchQuantity(variantId, quantityToDeduct) {
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     // 1. نبدأ أولاً بصرف التشغيلات السارية غير المنتهية الصلاحية
     let batches = db.prepare(`
       SELECT id, quantity
@@ -262,12 +263,14 @@ function saveScaleConfig(data) {
     SET prefix = COALESCE(?, prefix),
         plu_length = COALESCE(?, plu_length),
         encoding_type = COALESCE(?, encoding_type),
+        data_divisor = COALESCE(?, data_divisor),
         name = COALESCE(?, name)
     WHERE id = ?
   `).run(
     data.prefix,
     data.plu_length ? Number(data.plu_length) : undefined,
     data.encoding_type,
+    data.data_divisor ? Number(data.data_divisor) : undefined,
     data.name,
     current.id
   );
@@ -288,12 +291,18 @@ function findVariantByPlu(pluCode) {
     FROM product_variants pv
     JOIN products p ON pv.product_id = p.id
     LEFT JOIN categories c ON p.category_id = c.id
-    WHERE pv.sku = ?
+    WHERE pv.plu_code IN (?, ?)
+       OR pv.sku = ?
        OR pv.barcode = ?
        OR pv.sku = ?
        OR pv.barcode = ?
+    ORDER BY (pv.plu_code IN (?, ?)) DESC
     LIMIT 1
-  `).get(paddedPlu, paddedPlu, numPlu, numPlu);
+  `).get(paddedPlu, numPlu, paddedPlu, paddedPlu, numPlu, numPlu, paddedPlu, numPlu);
+}
+
+function setVariantPlu(variantId, pluCode) {
+  return db.prepare('UPDATE product_variants SET plu_code = ? WHERE id = ?').run(pluCode, variantId);
 }
 
 // ==========================================
@@ -308,7 +317,8 @@ function getAllSpeedKeys() {
       pv.selling_price,
       pv.stock_quantity,
       pv.sku,
-      pv.barcode
+      pv.barcode,
+      p.sold_by_weight
     FROM grocery_speed_keys k
     JOIN product_variants pv ON k.variant_id = pv.id
     JOIN products p ON pv.product_id = p.id
@@ -334,6 +344,11 @@ function createSpeedKey(data) {
   return db.prepare('SELECT * FROM grocery_speed_keys WHERE id = ?').get(res.lastInsertRowid);
 }
 
+function setSoldByWeight(variantId, flag) {
+  return db.prepare('UPDATE products SET sold_by_weight = ? WHERE id = (SELECT product_id FROM product_variants WHERE id = ?)')
+    .run(flag ? 1 : 0, variantId);
+}
+
 function deleteSpeedKey(id) {
   return db.prepare('DELETE FROM grocery_speed_keys WHERE id = ?').run(id);
 }
@@ -355,7 +370,9 @@ module.exports = {
   getScaleConfig,
   saveScaleConfig,
   findVariantByPlu,
+  setVariantPlu,
   getAllSpeedKeys,
   createSpeedKey,
   deleteSpeedKey,
+  setSoldByWeight,
 };

@@ -12,7 +12,6 @@ export const PAGE_PERMISSIONS = {
   pos: 'pos.view',
   kitchen: 'pos.view',
   reservations: 'pos.view',
-  'maintenance-workshop': 'enterprise.view',
   batches: 'products.view',
   salon: 'pos.view',
   cases: 'cases.view',
@@ -50,7 +49,6 @@ export const PAGE_PERMISSIONS = {
 
 const SECTOR_LABELS = {
   retail: 'تجزئة',
-  maintenance: 'عيادة أسنان',
   auto_workshop: 'ورشة',
   subscriptions_gym: 'جيم',
   grocery: 'سوبرماركت',
@@ -110,8 +108,8 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
     },
     {
       key: 'pos',
-      label: profileKey === 'maintenance' ? 'الاستقبال و الدفع' : 'نقطة البيع (POS)',
-      badge: profileKey === 'maintenance' ? null : 'سريع',
+      label: 'نقطة البيع (POS)',
+      badge: 'سريع',
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2" y="3" width="20" height="14" rx="2" />
@@ -206,16 +204,6 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
       roles: ['admin', 'manager', 'cashier'],
     },
     {
-      key: 'maintenance-workshop',
-      label: 'ورشة الصيانة',
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.8 1.8 0 0 0 2.6 2.6l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.2-.4-.4-2.2z" />
-        </svg>
-      ),
-      roles: ['admin', 'manager', 'cashier'],
-    },
-    {
       key: 'salon',
       label: 'إدارة الصالون',
       icon: (
@@ -254,8 +242,8 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
     },
     {
       key: 'appointments',
-      label: profileKey === 'maintenance' ? 'المواعيد' : getTerm('appointments', 'حجوزات المواعيد والجلسات'),
-      badge: profileKey === 'maintenance' ? null : 'مواعيد',
+      label: getTerm('appointments', 'حجوزات المواعيد والجلسات'),
+      badge: 'مواعيد',
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -377,8 +365,6 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
         ? 'الموكلون'
         : profileKey === 'subscriptions_gym'
           ? 'الأعضاء'
-          : profileKey === 'maintenance'
-            ? 'المرضى'
             : `${getTerm('customer', 'العملاء')} والديون`,
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -567,21 +553,13 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
   }
 
   const sectorLabel = SECTOR_LABELS[profileKey];
-  const roleLabel = profileKey === 'maintenance' && currentUser.role === 'admin'
-    ? 'طبيب . مالك العيادة'
-    : currentUser.role === 'admin'
+  const roleLabel = currentUser.role === 'admin'
       ? 'مدير النظام'
       : currentUser.systemRoleKey ? currentUser.role : 'كاشير المبيعات';
 
   function labelFor(link) {
     if (profileKey === 'law_firm' && link.key === 'reports') return 'التقارير القانونية';
     if (profileKey === 'law_firm' && link.key === 'settings') return 'إعدادات مكتب المحاماة';
-    if (profileKey === 'maintenance' && link.key === 'reports') return 'تقارير العيادة';
-    if (profileKey === 'maintenance' && link.key === 'settings') return 'إعدادات العيادة';
-    if (profileKey === 'maintenance' && link.key === 'service-reminders') return 'الاستدعاء';
-    if (profileKey === 'maintenance' && link.key === 'maintenance-workshop') return 'المعمل';
-    if (profileKey === 'maintenance' && link.key === 'products') return 'المنتجات والمستلزمات';
-    if (profileKey === 'maintenance' && link.key === 'commissions') return 'عمولات الأطباء';
     return link.label;
   }
 

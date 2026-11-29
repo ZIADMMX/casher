@@ -1,3 +1,4 @@
+const { logInfo } = require('../services/logInfo');
 const fs = require('node:fs');
 const path = require('node:path');
 const { db, dbPath, DATABASE_SCHEMA_VERSION } = require('./connection');
@@ -99,6 +100,9 @@ function initDatabase() {
     if (tableName === 'products' && !columns.some((column) => column.name === 'is_service')) {
       db.exec('ALTER TABLE products ADD COLUMN is_service INTEGER NOT NULL DEFAULT 0');
     }
+    if (tableName === 'products' && !columns.some((column) => column.name === 'sold_by_weight')) {
+      db.exec('ALTER TABLE products ADD COLUMN sold_by_weight INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   addColumnIfMissing('sales', 'branch_id', 'INTEGER REFERENCES branches(id)');
@@ -170,7 +174,7 @@ function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
   `);
 
-  console.log('Database initialized at:', dbPath);
+  logInfo('Database initialized at:', dbPath);
 }
 
 module.exports = { initDatabase };

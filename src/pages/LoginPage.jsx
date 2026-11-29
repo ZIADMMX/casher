@@ -41,7 +41,7 @@ function LoginPage() {
         setError(breachNotice);
         sessionStorage.removeItem('security_breach_notice');
       }
-    } catch {}
+    } catch { /* sessionStorage may be unavailable */ }
 
     refreshNetworkInfo();
     if (authApi.isSetupRequired.isAvailable()) {

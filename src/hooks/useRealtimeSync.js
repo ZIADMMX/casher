@@ -26,7 +26,7 @@ export function useRealtimeSync() {
   });
 
   const queryClientRef = useRef(queryClient);
-  queryClientRef.current = queryClient;
+  useEffect(() => { queryClientRef.current = queryClient; });
 
   // Handler for all incoming typed events
   const handleIncomingEvent = useCallback((event) => {
@@ -99,7 +99,7 @@ export function useRealtimeSync() {
       if (typeof window !== 'undefined' && window.dispatchEvent) {
         window.dispatchEvent(new CustomEvent('lan:realtime-event', { detail: event }));
       }
-    } catch {}
+    } catch { /* a listener failing must not break the sync */ }
   }, []);
 
   // Poll connection status periodically (every 10s)

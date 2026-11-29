@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const payrollRepo = require('../repositories/payroll.repository');
 
 /**
@@ -244,7 +245,7 @@ function generatePayrollPeriod(input = {}) {
   const included = items.filter((item) => item.included);
   if (!included.length) throw new Error('اختر موظفًا واحدًا على الأقل');
 
-  const periodId = db.transaction(() => {
+  const periodId = transactionOf(db).wrap(() => {
     const id = payrollRepo.createPayrollPeriod({
       period_name: ctx.periodName,
       month: ctx.month,
@@ -313,7 +314,7 @@ function payItem(item, { payment_method, paid_amount, payment_notes }) {
 function payEmployeeSalary(itemId, paymentData = {}) {
   const item = payrollRepo.getPayrollItemById(itemId);
   if (!item) throw new Error('بند الراتب غير موجود');
-  db.transaction(() => payItem(item, paymentData))();
+  transactionOf(db).wrap(() => payItem(item, paymentData))();
   return payrollRepo.getPayrollItemById(itemId);
 }
 
@@ -324,7 +325,7 @@ function payPayrollPeriod(periodId, { payment_method } = {}) {
   if (period.status === 'draft') throw new Error('اعتمد المسير أولًا قبل صرف الرواتب');
   const unpaid = payrollRepo.getPayrollItems(periodId).filter((item) => item.payment_status !== 'paid');
   if (!unpaid.length) throw new Error('كل رواتب هذا المسير مصروفة بالفعل');
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     for (const row of unpaid) payItem(payrollRepo.getPayrollItemById(row.id), { payment_method });
   })();
   return getPayrollDetails(periodId);

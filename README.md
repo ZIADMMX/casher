@@ -230,7 +230,7 @@ git tag v1.0.2
 git push origin v1.0.2
 ```
 
-الـ workflow يشغّل الاختبارات ويبني المثبت ويرفعه مع `latest.yml` على Release منشور، ويظهر التحديث عند كل المستخدمين. مطلوب مرة واحدة: أضف secret باسم `FOX_LICENSE_TIME_URL` في Settings > Secrets and variables > Actions. لو الاختبارات فشلت أو الـ tag مش مطابق لـ `version` مفيش إصدار بيتنشر. للإصدار من جهازك استخدم `npm run release:win` مع `GH_TOKEN`. لو عايز سيرفر خاص بدل GitHub اضبط `KASHIEAR_UPDATE_URL` على مجلد فيه `latest.yml` والمثبت وملف blockmap.
+الـ workflow يشغّل الاختبارات ويبني المثبت ويرفعه مع `latest.yml` على Release منشور، ويظهر التحديث عند كل المستخدمين. مطلوب مرة واحدة: أضف secret باسم `FOX_LICENSE_TIME_URL` في Settings > Secrets and variables > Actions. لو الاختبارات فشلت أو الـ tag مش مطابق لـ `version` مفيش إصدار بيتنشر. للإصدار من جهازك استخدم `npm run release:win` مع `GH_TOKEN`. مصدر التحديث مثبّت وقت البناء في `build.publish` ومفيش override من متغير بيئة (أمان).
 
 ## اختبار إصدار Windows
 

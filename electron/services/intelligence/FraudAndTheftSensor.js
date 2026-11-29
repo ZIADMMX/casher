@@ -16,6 +16,8 @@
 
 const CircuitBreaker = require('./domain/CircuitBreaker');
 
+const MIN_BENFORD_ORDERS = 2; // amounts must span at least 100x (p5 to p95) for the test to mean anything
+
 // Theoretical Benford's Law distribution for leading digits 1..9
 const BENFORD_THEORETICAL = {
   1: Math.log10(1 + 1 / 1), // ~0.3010 (30.1%)
@@ -120,6 +122,22 @@ class FraudAndTheftSensor {
             sampleSize: validSampleCount,
             verdict: 'INSUFFICIENT_DATA',
             message: 'البيانات غير كافية للتحليل الجنائي (يلزم 30 عملية مالية على الأقل).',
+            chiSquare: 0,
+            digitDistribution: null,
+          };
+        }
+
+        // Benford only holds when the amounts span several orders of magnitude. A shop where everything costs 10-60
+        // starts nearly every invoice with 1-6 and would be accused of fraud, so check the spread first (5th-95th percentile, in powers of 10).
+        const logs = values.filter((v) => Number(v) > 0).map((v) => Math.log10(Number(v))).sort((a, b) => a - b);
+        const spreadOrders = logs[Math.floor(logs.length * 0.95)] - logs[Math.floor(logs.length * 0.05)];
+        if (spreadOrders < MIN_BENFORD_ORDERS) {
+          return {
+            isReliable: false,
+            sampleSize: validSampleCount,
+            verdict: 'NOT_APPLICABLE',
+            spreadOrders: Number(spreadOrders.toFixed(2)),
+            message: 'مبالغ فواتيرك متقاربة (أسعار ثابتة تقريبًا)، فاختبار بنفورد مش مناسب لها ومش هيدّي نتيجة موثوقة.',
             chiSquare: 0,
             digitDistribution: null,
           };

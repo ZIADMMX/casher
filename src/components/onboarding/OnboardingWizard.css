@@ -1938,15 +1938,13 @@
   color: #FBBF24;
 }
 
-/* Orange → peach brand gradient: shared by sector step + dental setup buttons */
-.onboarding-primary-btn,
-.dental-setup .dental-btn-primary {
+/* Orange → peach brand gradient for the sector step */
+.onboarding-primary-btn {
   background: linear-gradient(135deg, #F05A24 0%, #FF7D4F 55%, #FFA878 100%);
   color: #fff;
   text-shadow: 0 1px 2px rgba(120, 40, 10, 0.35);
 }
-.onboarding-primary-btn:hover,
-.dental-setup .dental-btn-primary:hover {
+.onboarding-primary-btn:hover {
   background: linear-gradient(135deg, #FF6A38 0%, #FF8C5E 55%, #FFB88A 100%);
 }
 .sector-card.selected {
@@ -1956,90 +1954,3 @@
   background: linear-gradient(135deg, #F05A24, #FFA878);
 }
 .sector-card-icon { background: rgba(255, 168, 120, 0.1); }
-
-/* ---- "جهّز عيادتك": same dark glass look as the other onboarding steps ---- */
-.dental-setup h2 { color: var(--onboard-text-main); }
-.dental-setup .dental-pt-muted { color: var(--onboard-text-sub); }
-.dental-setup .dental-card {
-  background: var(--onboard-card-bg);
-  border: 1.5px solid var(--onboard-card-border);
-  border-radius: 20px;
-  color: var(--onboard-text-main);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-}
-.dental-setup .dental-card:hover { border-color: var(--onboard-card-hover-border); }
-.dental-setup-block h3 span {
-  color: #fff;
-  background: linear-gradient(135deg, #F05A24, #FFA878);
-}
-.dental-setup .dental-pt-label { color: var(--onboard-text-main); }
-.dental-setup .dental-search-input,
-.dental-setup .dental-pt-label .dental-search-input {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--onboard-card-border);
-  color: var(--onboard-text-main);
-  padding: 10px 14px;
-}
-.dental-setup .dental-search-input:focus {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: var(--onboard-primary);
-  box-shadow: 0 0 0 3px var(--onboard-primary-glow);
-}
-.dental-setup .dental-setup-col {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--onboard-card-border);
-}
-.dental-setup .dental-setup-upload {
-  background: rgba(255, 255, 255, 0.04);
-  border: 2px dashed rgba(255, 168, 120, 0.45);
-  color: var(--onboard-text-main);
-  width: 100%;
-}
-.dental-setup .dental-setup-upload:hover,
-.dental-setup .dental-setup-add:hover { border-color: var(--onboard-primary); background: rgba(240, 90, 36, 0.08); }
-.dental-setup .dental-setup-add {
-  color: #FFC9A8;
-  border: 2px dashed rgba(255, 168, 120, 0.45);
-  transition: all 0.2s ease;
-}
-.dental-setup .dental-setup-pct {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--onboard-card-border);
-  color: var(--onboard-text-main);
-}
-.dental-setup .dental-setup-pct input { background: transparent; color: inherit; }
-.dental-setup .dental-xr-del { color: #FCA5A5; }
-.dental-setup .dental-pl-banner {
-  background: rgba(251, 191, 36, 0.12);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  color: #FDE68A;
-}
-.dental-setup .dental-setup-table {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--onboard-card-border);
-  box-shadow: none;
-}
-.dental-setup .dental-pt-table th {
-  position: sticky; top: 0;
-  background: #1c1e28;
-  color: var(--onboard-text-sub);
-  border-bottom: 1px solid var(--onboard-card-border);
-}
-.dental-setup .dental-pt-table td { color: var(--onboard-text-main); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
-.dental-setup .dental-pt-table tbody tr:hover { background: rgba(240, 90, 36, 0.08); }
-.dental-setup .dental-pl-edit { background: rgba(255, 255, 255, 0.08); color: var(--onboard-text-main); }
-.dental-setup .dental-pl-ok { color: #34D399; }
-.dental-setup .dental-badge-waiting {
-  background: rgba(251, 191, 36, 0.14);
-  color: #FDE68A;
-  border: 1px solid rgba(251, 191, 36, 0.35);
-}
-.dental-setup .dental-btn-primary { border: 0; padding: 12px 26px; font-size: 0.95rem; border-radius: 12px; box-shadow: 0 6px 20px var(--onboard-primary-glow); }
-.dental-setup .dental-btn-secondary {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--onboard-text-main);
-  border: 1px solid var(--onboard-card-border);
-  padding: 12px 20px;
-}
-.dental-setup .dental-btn-secondary:hover { background: rgba(255, 168, 120, 0.12); color: #FFC9A8; border-color: rgba(255, 168, 120, 0.4); }
-.dental-setup .dental-btn-open-file { background: var(--onboard-primary); color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }

@@ -9,7 +9,6 @@ import LegalScheduleTab from '../components/legal/LegalScheduleTab.jsx';
 import LegalResourcesTab from '../components/legal/LegalResourcesTab.jsx';
 import LegalServicesTab from '../components/legal/LegalServicesTab.jsx';
 import LegalHolidaysTab from '../components/legal/LegalHolidaysTab.jsx';
-import DentalAppointmentsView from '../components/dental/DentalAppointmentsView.jsx';
 import '../styles/appointments.css';
 
 const GYM_RESOURCE_TYPES = [
@@ -113,9 +112,6 @@ const blankAppointment = () => ({
 function AppointmentsPage({ onNavigate, initialTab = 'appointments' }) {
   const { configuration } = useBusinessProfile();
   const profileKey = configuration?.profile?.key;
-  if (profileKey === 'maintenance') {
-    return <DentalAppointmentsView onNavigate={onNavigate} />;
-  }
   const isLawFirm = profileKey === 'law_firm';
   const resourceTypes = isLawFirm ? LAW_FIRM_RESOURCE_TYPES : GYM_RESOURCE_TYPES;
   const text = useCallback((gym, lawFirm) => (isLawFirm ? lawFirm : gym), [isLawFirm]);

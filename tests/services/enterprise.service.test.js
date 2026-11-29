@@ -230,8 +230,8 @@ describe('Enterprise Framework Service Unit Tests', () => {
   });
 
   test('setActiveBusinessProfile switches current active profile', () => {
-    const active = setActiveBusinessProfile('maintenance');
-    expect(active.key).toBe('maintenance');
+    const active = setActiveBusinessProfile('auto_workshop');
+    expect(active.key).toBe('auto_workshop');
     expect(active.is_active).toBe(1);
 
     const configuration = getActiveBusinessConfiguration();
@@ -239,12 +239,11 @@ describe('Enterprise Framework Service Unit Tests', () => {
     const attributeKeys = configuration.attributes.map((attribute) => attribute.attribute_key);
     expect(moduleStates.get('pos')).toBe(1);
     expect(moduleStates.get('subscriptions')).toBe(0);
-    expect(moduleStates.get('crm')).toBe(1);
-    expect(moduleStates.get('customers')).toBe(0);
+    expect(moduleStates.get('customers')).toBe(1);
     expect(moduleStates.get('returns')).toBe(1);
     expect(moduleStates.get('shifts')).toBe(1);
-    expect(configuration.settings.terms.order).toBe('امر صيانة / تذكرة');
-    expect(attributeKeys).toContain('imei_serial');
+    expect(configuration.settings.terms.order).toBe('أمر إصلاح سيارة');
+    expect(attributeKeys).toContain('vehicle_plate');
     expect(attributeKeys).not.toContain('size');
 
     setActiveBusinessProfile('retail');
@@ -295,12 +294,6 @@ describe('Enterprise Framework Service Unit Tests', () => {
       expect(states.get('inventory')).toBe(0);
       expect(states.has('orders')).toBe(false);
       sharedModules.forEach((moduleKey) => expect(states.get(moduleKey)).toBe(1));
-
-      setActiveBusinessProfile('maintenance');
-      states = readModuleStates();
-      expect(states.get('crm')).toBe(1);
-      expect(states.get('purchases')).toBe(0);
-      expect(states.get('subscriptions')).toBe(0);
 
       setActiveBusinessProfile('auto_workshop');
       const autoWorkshop = getActiveBusinessConfiguration();
@@ -371,9 +364,9 @@ describe('Enterprise Framework Service Unit Tests', () => {
       `).run(productId, `PROFILE-TEST-${Date.now()}`, 1, 2, 1).lastInsertRowid;
 
       saveVariantAttributeValues(variantId, { [materialId]: 'Cotton' });
-      setActiveBusinessProfile('maintenance');
-      const maintenanceAttributes = getAttributeDefinitions();
-      const serialId = maintenanceAttributes.find((attribute) => attribute.attribute_key === 'imei_serial')?.id;
+      setActiveBusinessProfile('auto_workshop');
+      const workshopAttributes = getAttributeDefinitions();
+      const serialId = workshopAttributes.find((attribute) => attribute.attribute_key === 'vehicle_plate')?.id;
       expect(serialId).toBeDefined();
       saveVariantAttributeValues(variantId, { [serialId]: 'SN-001' });
 

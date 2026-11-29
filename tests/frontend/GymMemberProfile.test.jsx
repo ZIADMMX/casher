@@ -8,7 +8,7 @@ import * as customersApi from '../../src/api/customers.js';
 import * as subscriptionsApi from '../../src/api/subscriptions.js';
 
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,AAAA') } }));
-vi.mock('../../src/api/bridge.js', () => ({ isBridgeAvailable: () => true }));
+vi.mock('../../src/api/bridge.js', async (importOriginal) => ({ ...(await importOriginal()), isBridgeAvailable: () => true }));
 vi.mock('../../src/api/customers.js', () => ({
   getAllCustomersWithStats: vi.fn(),
   addCustomer: vi.fn(),
@@ -56,7 +56,7 @@ const VISITS = [
 const openProfile = async (name = 'مروان') => {
   const onNavigate = vi.fn();
   render(<GymMembersPage onNavigate={onNavigate} />);
-  fireEvent.click(await screen.findByRole('button', { name: `فتح بروفايل ${name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `فتح ملف ${name}` }));
   return { onNavigate, profile: await screen.findByLabelText(`ملف العضو ${name}`) };
 };
 
@@ -161,7 +161,7 @@ describe('member profile', () => {
   it('goes back to the directory', async () => {
     const { profile } = await openProfile();
     fireEvent.click(within(profile).getByRole('button', { name: 'العودة إلى قائمة الأعضاء' }));
-    expect(await screen.findByRole('button', { name: 'فتح بروفايل سمير' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'فتح ملف سمير' })).toBeInTheDocument();
     expect(screen.queryByLabelText('ملف العضو مروان')).not.toBeInTheDocument();
   });
 
@@ -210,6 +210,6 @@ describe('deep-linking to a member profile (from the gate "ملف العضو")',
   it('opens the given member straight away, no list click', async () => {
     render(<GymMembersPage onNavigate={vi.fn()} openMemberId={2} />);
     expect(await screen.findByLabelText('ملف العضو سمير')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'فتح بروفايل مروان' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'فتح ملف مروان' })).not.toBeInTheDocument();
   });
 });

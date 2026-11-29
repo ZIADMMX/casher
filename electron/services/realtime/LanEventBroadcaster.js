@@ -1,4 +1,5 @@
 'use strict';
+const { logInfo } = require('../logInfo');
 
 /**
  * LanEventBroadcaster
@@ -57,7 +58,7 @@ class LanEventBroadcaster {
     });
 
     this._startHeartbeat();
-    console.log(`[LanEventBroadcaster] ✅ WebSocket Hub attached on ${path} (TLS)`);
+    logInfo(`[LanEventBroadcaster] ✅ WebSocket Hub attached on ${path} (TLS)`);
   }
 
   /**

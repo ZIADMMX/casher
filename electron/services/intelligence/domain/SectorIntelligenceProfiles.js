@@ -79,29 +79,6 @@ const SECTOR_PROFILES = {
     ],
   },
 
-  // 4. عيادة أسنان وطب الأسنان
-  maintenance: {
-    key: 'maintenance',
-    name: 'عيادة أسنان وطب الأسنان',
-    primaryUnit: 'كشف / جلسة علاج',
-    hasPhysicalStock: false,
-    hasAppointments: true,
-    workflowChains: [
-      { from: 'dental:visit_complete', next: 'dental:lab_order', label: 'طلب تركيبة من المعمل', probability: 0.75 },
-      { from: 'dental:visit_complete', next: 'dental:installment_pay', label: 'تحصيل دفعة خطة العلاج', probability: 0.90 },
-      { from: 'dental:lab_receive', next: 'dental:schedule_fitting', label: 'حجز جلسة تركيب للمريض', probability: 0.88 },
-    ],
-    anomalyRules: {
-      labArrivalLeadHours: 24, // التركيبة لازم توصل قبل جلسة المريض بـ 24 ساعة على الأقل
-      maxDiscountPercent: 25, // أقصى خصم على الخدمات العلاجية 25%
-    },
-    quickSuggestions: [
-      { id: 'dental-today', title: 'كشف ومواعيد كراسي الأسنان اليوم', action: 'today', icon: '🦷' },
-      { id: 'dental-lab', title: 'متابعة تركيبات المعمل', action: 'maintenance-workshop', icon: '🔬' },
-      { id: 'treatment-plans', title: 'خطط العلاج والأقساط المستحقة', action: 'customers', icon: '📋' },
-    ],
-  },
-
   // 5. ورش صيانة وإصلاح السيارات
   auto_workshop: {
     key: 'auto_workshop',

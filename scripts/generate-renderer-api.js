@@ -18,7 +18,6 @@ const SECTION_MODULES = [
   [/^Products and variants|^Categories/, 'products'],
   [/^Returns/, 'sales'],
   [/^Backups/, 'settings'],
-  [/^Dental Clinic/, 'dental'],
   [/^Reports/, 'reports'],
   [/^Printing/, 'printing'],
   [/^Customers/, 'customers'],

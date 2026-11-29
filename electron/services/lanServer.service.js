@@ -1,3 +1,4 @@
+const { logInfo } = require('./logInfo');
 /**
  * Kashiear POS - High-Performance Multi-Terminal LAN Server
  * Powered by Node.js native HTTP module (Zero external dependencies).
@@ -412,6 +413,14 @@ async function handleApiRequest(req, res) {
       ));
       if (!warehouse) {
         return sendJSON(res, 403, { error: 'المخزن المخصص لهذا الجهاز غير نشط أو غير موجود' });
+      }
+      // The header is only a selector: a non-admin may use it only inside their own branch.
+      if (session.role !== 'admin') {
+        const ownBranch = session.branchId
+          ?? (inventoryRepo.getBranches().filter((b) => b.is_active).length <= 1 ? warehouse.branch_id : null);
+        if (ownBranch !== warehouse.branch_id) {
+          return sendJSON(res, 403, { error: 'هذا المستخدم غير مخصص لهذا الفرع' });
+        }
       }
       requestSession = {
         ...requestSession,
@@ -899,7 +908,7 @@ function startServer(port = 5000) {
     certificateFingerprint = sslCreds.fingerprint256;
     startDiscoveryBeacon(httpsPort, certificateFingerprint);
     lanEventBroadcaster.attach(httpsServer, '/ws');
-    console.log(`[LAN HTTPS] ✅ :${httpsPort} — ready (TLS)`);
+    logInfo(`[LAN HTTPS] ✅ :${httpsPort} — ready (TLS)`);
     return {
       success: true,
       port: numericPort,

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -7,7 +8,7 @@ vi.mock('../../src/api/license.js', () => ({ getConnectionState: (...a) => getCo
 async function mount() {
   vi.resetModules(); // the connection state is shared per module instance
   const { default: ConnectionBadge } = await import('../../src/components/ConnectionBadge.jsx');
-  return render(<ConnectionBadge />);
+  return render(<QueryClientProvider client={new QueryClient()}><ConnectionBadge /></QueryClientProvider>);
 }
 
 afterEach(() => {

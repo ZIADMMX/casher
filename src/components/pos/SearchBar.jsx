@@ -22,6 +22,7 @@ export default function SearchBar({
   filteredProducts = [],
   selectedVariant = {},
   addScannedVariantToCart,
+  onOpenScaleModal,
   playErrorBeep,
   setMessage,
   normalizeBarcodeText,
@@ -42,6 +43,10 @@ export default function SearchBar({
         const res = await groceryApi.resolveGroceryBarcode(query);
         if (res && res.resolved && res.variantId) {
           setSearch('');
+          if (res.soldByWeight && res.type === 'variant_item' && res.multiplier === 1 && onOpenScaleModal) {
+            onOpenScaleModal({ id: res.variantId, productName: res.productName, selling_price: res.unitPrice, stock_quantity: res.variant?.stock_quantity, sku: res.variant?.sku, barcode: res.rawCode });
+            return;
+          }
           addScannedVariantToCart?.(
             {
               id: res.variantId,

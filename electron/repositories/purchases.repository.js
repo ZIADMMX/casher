@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 const inventoryRepo = require('./inventory.repository');
 
 function createPurchase({
@@ -9,6 +10,7 @@ function createPurchase({
   paidAmount = 0,
   paymentMethod = 'cash',
   dueDate,
+  orderedAt,
   notes,
   userId,
   shiftId,
@@ -26,7 +28,7 @@ function createPurchase({
     paymentStatus = 'partial';
   }
 
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     const targetWarehouseId = warehouseId || inventoryRepo.getDefaultWarehouseId();
     // 1. Insert into purchases
     const purchaseResult = db.prepare(`
@@ -38,8 +40,9 @@ function createPurchase({
         remaining_amount,
         payment_status,
         due_date,
+        ordered_at,
         notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       verifiedSupplierId,
       invoiceNumber || null,
@@ -48,6 +51,7 @@ function createPurchase({
       remaining,
       paymentStatus,
       dueDate || null,
+      orderedAt || null,
       notes || null
     );
 
@@ -221,7 +225,7 @@ function addPayment({ supplierId, purchaseId, amount, paymentMethod = 'cash', no
     throw new Error('مبلغ السداد يجب أن يكون أكبر من الصفر');
   }
 
-  return db.transaction(() => {
+  return transactionOf(db).wrap(() => {
     // 1. If specific purchaseId provided
     if (purchaseId) {
       const pId = Number(purchaseId);

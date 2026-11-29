@@ -1,4 +1,3 @@
-// Egyptian mobile numbers: 01[0125] + 8 digits. Mirrors normalizeEgyptPhone in electron/repositories/dental.repository.js.
 
 /** Live input filter: Arabic digits become Latin, everything except digits and a leading + is dropped. */
 export function cleanPhoneInput(raw) {

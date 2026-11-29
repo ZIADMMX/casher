@@ -27,6 +27,7 @@ import ScaleWeightModal from '../components/pos/ScaleWeightModal.jsx';
 import ShiftGateBanner from '../components/pos/ShiftGateBanner.jsx';
 import usePosAttendance from '../hooks/usePosAttendance.js';
 import { isBridgeAvailable } from '../api/bridge.js';
+import * as aiApi from '../api/ai.js';
 import * as authApi from '../api/auth.js';
 import * as customersApi from '../api/customers.js';
 import * as groceryApi from '../api/grocery.js';
@@ -81,12 +82,10 @@ function POSPage({ onNavigate }) {
   const [payingTab, setPayingTab] = useState(false);
   const [showTablesModal, setShowTablesModal] = useState(false);
   // تذكرة ورشة بتتحصّل مع الفاتورة الحالية. الربط بيتم على السيرفر وقت الدفع.
-  const [showWorkshopModal, setShowWorkshopModal] = useState(false);
-  const [workshopTicket, setWorkshopTicket] = useState(null);
   // Split check: the lines being paid now (null = everything still unpaid).
   const [payingItemIds, setPayingItemIds] = useState(null);
-  const [showTabTools, setShowTabTools] = useState(false);
   const [showSplitModal, setShowSplitModal] = useState(false);
+  const [showTabTools, setShowTabTools] = useState(false);
   // While a table check is being paid the cart mirrors the check, so it can't be edited.
   const cartLocked = Boolean(activeTab && payingTab);
   const warnCartLocked = () => setMessage({ type: 'warning', text: 'الحساب في وضع الدفع. ألغِ الدفع الأول لو عايز تعدل.' });
@@ -217,20 +216,16 @@ function POSPage({ onNavigate }) {
   useEffect(() => {
     async function loadSmartDefaults() {
       try {
-        if (window?.electronAPI?.getPosSmartDefaults) {
-          const res = await window.electronAPI.getPosSmartDefaults({
-            userId: posSessionUser?.id || currentUser?.id,
-          });
-          if (res?.recommendedPaymentMethod && res?.isLearned) {
-            setPaymentMethod(res.recommendedPaymentMethod);
-          }
+        const res = await aiApi.getPosSmartDefaults({ userId: posSessionUser?.id });
+        if (res?.recommendedPaymentMethod && res?.isLearned) {
+          setPaymentMethod(res.recommendedPaymentMethod);
         }
-      } catch (err) {
+      } catch {
         // Fallback remains 'cash'
       }
     }
     loadSmartDefaults();
-  }, [posSessionUser?.id, currentUser?.id]);
+  }, [posSessionUser?.id]);
 
   const attendance = usePosAttendance({ sessionUser: posSessionUser, activeShift, setMessage });
 
@@ -306,6 +301,10 @@ function POSPage({ onNavigate }) {
     // A recipe item is checked against its ingredients' stock by the server.
     const isService = Boolean(product.is_service || variant?.has_recipe);
     if (!variant || (!isService && variant.stock_quantity === 0)) return;
+    // A product sold by weight asks for the weight instead of adding one piece.
+    if (product.sold_by_weight) {
+      return setScaleModalItem({ id: variant.id, productName: product.name, selling_price: variant.selling_price, stock_quantity: variant.stock_quantity, sku: variant.sku, barcode: variant.barcode });
+    }
 
     setCart((prev) => {
       const inCart = prev.filter((item) => item.variantId === variant.id).reduce((sum, item) => sum + item.quantity, 0);
@@ -419,6 +418,9 @@ function POSPage({ onNavigate }) {
         }
         if (resolved && resolved.resolved && resolved.variantId) {
           setSearch('');
+          if (resolved.soldByWeight && resolved.type === 'variant_item' && resolved.multiplier === 1) {
+            return setScaleModalItem({ id: resolved.variantId, productName: resolved.productName, selling_price: resolved.unitPrice, stock_quantity: resolved.variant?.stock_quantity, sku: resolved.variant?.sku, barcode: resolved.rawCode });
+          }
           addScannedVariantToCart(
             {
               id: resolved.variantId,
@@ -508,7 +510,7 @@ function POSPage({ onNavigate }) {
   }
 
   const handleSelectSpeedKey = (key) => {
-    if (key.label?.includes('كيلو') || key.label?.includes('كجم') || key.label?.includes('جبن') || key.label?.includes('رومي')) {
+    if (key.sold_by_weight) {
       setScaleModalItem({
         id: key.variant_id,
         productName: key.label,
@@ -806,7 +808,6 @@ function POSPage({ onNavigate }) {
         customerName: selectedCustomerObj ? selectedCustomerObj.name : creditCustomerName,
         customerPhone: selectedCustomerObj ? selectedCustomerObj.phone : creditCustomerPhone,
         dueDate: creditDueDate,
-        ticketId: workshopTicket?.id || null,
         subscriptionId: useSubscriptionCredit && activeSubscription ? activeSubscription.id : null,
         creditsDeducted: useSubscriptionCredit ? 1 : 0,
         loyaltyRedeemPoints: loyaltyPlan.points || undefined,
@@ -869,7 +870,6 @@ function POSPage({ onNavigate }) {
           setActiveTab(null);
         }
       }
-      setWorkshopTicket(null);
       await loadProducts();
       refreshShift();
       refreshLoyalty();
@@ -901,7 +901,7 @@ function POSPage({ onNavigate }) {
       playErrorBeep();
       const rawMsg = err?.message || '';
       const isStockConflict =
-        rawMsg.includes('كمية') ||
+        rawMsg.includes('غير كافية') ||
         rawMsg.includes('المخزن') ||
         rawMsg.includes('رصيد') ||
         rawMsg.includes('غير متوفر') ||
@@ -917,7 +917,7 @@ function POSPage({ onNavigate }) {
         setMessage({ type: 'error', text: rawMsg });
       }
     }
-  }, [cart, isCreditInvalid, isCashInvalid, activeShift, discount, paymentMethod, sectorConfig.key, creditCustomerName, creditCustomerPhone, creditDueDate, cashReceived, changeDue, clearCart, loadProducts, refreshShift, onNavigate, activeSubscription, posCustomers, selectedCustomerId, useSubscriptionCredit, loyaltyPlan.points, refreshLoyalty, settings.thermal_printer_name, settings.receipt_paper_size, settings.cash_drawer_pin, activeTab, payingTab, payingItemIds, saleOrderMode, deliveryInfo, workshopTicket?.id]);
+  }, [cart, isCreditInvalid, isCashInvalid, activeShift, discount, paymentMethod, sectorConfig.key, creditCustomerName, creditCustomerPhone, creditDueDate, cashReceived, changeDue, clearCart, loadProducts, refreshShift, onNavigate, activeSubscription, posCustomers, selectedCustomerId, useSubscriptionCredit, loyaltyPlan.points, refreshLoyalty, settings.thermal_printer_name, settings.receipt_paper_size, settings.cash_drawer_pin, activeTab, payingTab, payingItemIds, saleOrderMode, deliveryInfo]);
 
   // دوال إدارة الوردية من الـ POS
   const handleOpenStartShiftModal = async () => {
@@ -1083,25 +1083,11 @@ function POSPage({ onNavigate }) {
         onOpenCashDrawer={handleManualOpenCashDrawer}
         onOpenKitchen={() => onNavigate?.('kitchen')}
         onOpenTables={() => setShowTablesModal(true)}
-        onOpenWorkshopTickets={() => setShowWorkshopModal(true)}
         onOpenPage={(page, options) => onNavigate?.(page, options)}
       />
 
       {/* Catalog (start side in RTL): search, categories, products */}
       <section className="pos-catalog-container" aria-label="قائمة الأصناف">
-        {workshopTicket && (
-          <div className="pos-table-banner" role="status">
-            <div className="pos-table-banner__info">
-              <strong>{`🛠️ تذكرة ${workshopTicket.ticket_number}`}</strong>
-              <span>
-                {`${workshopTicket.title}${workshopTicket.customer_name ? ` · ${workshopTicket.customer_name}` : ''} — هتترّبط بالفاتورة دي`}
-              </span>
-            </div>
-            <div className="pos-table-banner__actions">
-              <button type="button" onClick={() => setWorkshopTicket(null)}>إلغاء الربط</button>
-            </div>
-          </div>
-        )}
         {activeTab && (
           <div className="pos-table-banner" role="status">
             <div className="pos-table-banner__info">
@@ -1113,8 +1099,6 @@ function POSPage({ onNavigate }) {
               </span>
             </div>
             <div className="pos-table-banner__actions">
-                  <button type="button" disabled={cart.length > 0 || activeTab.items.length === 0} onClick={() => tablesApi.printTableCheck(activeTab.id).then(() => setMessage({ type: 'success', text: 'اتطبع الحساب' })).catch((err) => setMessage({ type: 'error', text: normalizeErrorMessage(err) }))}>طباعة الحساب</button>
-                  <button type="button" disabled={cart.length > 0} onClick={() => setShowTabTools(true)}>تعديل</button>
               {payingTab ? (
                 <button type="button" onClick={handleCancelPayTab}>إلغاء الدفع</button>
               ) : (
@@ -1136,6 +1120,8 @@ function POSPage({ onNavigate }) {
                   >
                     تقسيم
                   </button>
+                  <button type="button" disabled={cart.length > 0 || activeTab.items.length === 0} onClick={() => tablesApi.printTableCheck(activeTab.id).then(() => setMessage({ type: 'success', text: 'اتطبع الحساب' })).catch((err) => setMessage({ type: 'error', text: normalizeErrorMessage(err) }))}>طباعة الحساب</button>
+                  <button type="button" disabled={cart.length > 0} onClick={() => setShowTabTools(true)}>تعديل</button>
                   <button type="button" onClick={handleLeaveTable}>خروج</button>
                 </>
               )}
@@ -1151,6 +1137,7 @@ function POSPage({ onNavigate }) {
             filteredProducts={filteredProducts}
             selectedVariant={selectedVariant}
             addScannedVariantToCart={addScannedVariantToCart}
+            onOpenScaleModal={(v) => setScaleModalItem(v)}
             playErrorBeep={playErrorBeep}
             setMessage={setMessage}
             normalizeBarcodeText={normalizeBarcodeText}
@@ -1274,13 +1261,6 @@ function POSPage({ onNavigate }) {
           customers={posCustomers}
           selectedCustomerId={selectedCustomerId}
           setSelectedCustomerId={setSelectedCustomerId}
-      <TabToolsModal
-        tab={showTabTools ? activeTab : null}
-        canVoid={hasPermission(posSessionUser, 'pos.refund')}
-        onChanged={(tab) => setActiveTab(tab)}
-        onClose={() => setShowTabTools(false)}
-      />
-
           activeSubscription={activeSubscription}
           useSubscriptionCredit={useSubscriptionCredit}
           setUseSubscriptionCredit={setUseSubscriptionCredit}
@@ -1301,6 +1281,13 @@ function POSPage({ onNavigate }) {
         />
       </aside>
 
+      <TabToolsModal
+        tab={showTabTools ? activeTab : null}
+        canVoid={hasPermission(posSessionUser, 'pos.refund')}
+        onChanged={(tab) => setActiveTab(tab)}
+        onClose={() => setShowTabTools(false)}
+      />
+
       <SplitBillModal
         tab={showSplitModal ? activeTab : null}
         onPay={(ids) => { setShowSplitModal(false); handleStartPayTab(ids); }}
@@ -1313,13 +1300,6 @@ function POSPage({ onNavigate }) {
         onApply={handleApplyModifiers}
         onClose={() => setModifiersLine(null)}
       />
-
-      {showWorkshopModal && (
-        <WorkshopTicketModal
-          onSelect={(ticket) => { setWorkshopTicket(ticket); setShowWorkshopModal(false); }}
-          onClose={() => setShowWorkshopModal(false)}
-        />
-      )}
 
       <TablesModal
         isOpen={showTablesModal}

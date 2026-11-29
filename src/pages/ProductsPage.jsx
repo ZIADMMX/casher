@@ -699,7 +699,7 @@ function ProductsPage({ onNavigate }) {
           onDeleteVariant={(id) => withRefresh(() => removeVariant(id))}
           onPrintBarcode={(variant, copies) => handlePrint(variant, openProduct.name, 'barcode', copies)}
           onPrintPriceTag={(variant, copies) => handlePrint(variant, openProduct.name, 'hangTag', copies)}
-          onOpenUnits={(variant) => setUnitsTarget({ variant, productName: openProduct.name })}
+          onOpenUnits={(variant) => setUnitsTarget({ variant, productName: openProduct.name, soldByWeight: Boolean(openProduct.sold_by_weight) })}
           onOpenRecipe={sectorKey === 'cafe_restaurant' ? (variant) => setRecipeTarget({ variant, productName: openProduct.name }) : null}
         />
       )}
@@ -739,6 +739,8 @@ function ProductsPage({ onNavigate }) {
           onClose={() => setUnitsTarget(null)}
           productVariant={unitsTarget.variant}
           productName={unitsTarget.productName}
+          soldByWeight={unitsTarget.soldByWeight}
+          onSoldByWeightChange={(soldByWeight) => { setUnitsTarget((t) => ({ ...t, soldByWeight })); refresh(); }}
         />
       )}
 

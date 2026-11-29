@@ -375,6 +375,7 @@ function sessionFromToken(token) {
     systemRoleKey: user.system_role_key || null,
     permissions: getPermissionsForUser(user),
     forcePasswordChange: decoded.forcePasswordChange === true,
+    branchId: user.branch_id ?? null,
   };
 }
 
@@ -718,6 +719,16 @@ function toggleUserActive(userId) {
   return { success: true };
 }
 
+function setUserBranch(userId, branchId) {
+  const session = requireAdmin();
+  assertCanManageTarget(session, userId);
+  if (branchId != null && !require('../repositories/inventory.repository').getBranches().some((b) => b.id === branchId && b.is_active)) {
+    throw new Error('الفرع غير موجود أو غير نشط');
+  }
+  usersRepo.setBranch(userId, branchId);
+  return { success: true };
+}
+
 function removeUser(userId) {
   const session = requireAdmin();
 
@@ -1043,6 +1054,7 @@ module.exports = {
   getUserActivity,
   resetUserPassword,
   toggleUserActive,
+  setUserBranch,
   removeUser,
   updateProfile,
   getMyProfile,

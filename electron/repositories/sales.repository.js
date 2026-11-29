@@ -53,10 +53,10 @@ function createSaleItem(saleId, item) {
   const baseQuantity = Number(item.baseQuantityDeduction) || quantity;
   const factor = quantity > 0 ? baseQuantity / quantity : 1;
   const stmt = db.prepare(`
-    INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, unit_cost, modifiers, note)
-    VALUES (?, ?, ?, ?, COALESCE(?, (SELECT purchase_price * ? FROM product_variants WHERE id = ?)), ?, ?)
+    INSERT INTO sale_items (sale_id, variant_id, quantity, unit_price, unit_cost, modifiers, note, stock_factor)
+    VALUES (?, ?, ?, ?, COALESCE(?, (SELECT purchase_price * ? FROM product_variants WHERE id = ?)), ?, ?, ?)
   `);
-  stmt.run(saleId, item.variantId, item.quantity, item.unitPrice, item.unitCost ?? null, factor, item.variantId, serializeModifiers(item.modifiers), item.note ?? null);
+  stmt.run(saleId, item.variantId, item.quantity, item.unitPrice, item.unitCost ?? null, factor, item.variantId, serializeModifiers(item.modifiers), item.note ?? null, factor);
 }
 
 function getStatsByCustomer() {
@@ -102,7 +102,8 @@ function getById(saleId) {
 function getSaleItem(saleId, variantId) {
   return db.prepare(`
     SELECT sale_id, variant_id, SUM(quantity) AS quantity,
-      SUM(quantity * unit_price) / SUM(quantity) AS unit_price
+      SUM(quantity * unit_price) / SUM(quantity) AS unit_price,
+      SUM(quantity * stock_factor) / SUM(quantity) AS stock_factor
     FROM sale_items WHERE sale_id = ? AND variant_id = ?
     GROUP BY sale_id, variant_id
   `).get(saleId, variantId);

@@ -29,7 +29,11 @@ function addVariant({ name, price, sku, barcode, stock = 0 }) {
 }
 
 // 13 digits: prefix(2) + PLU(5) + data(5) + check(1)
-const scaleCode = (plu, data) => `20${plu}${data}0`;
+const scaleCode = (plu, data) => {
+  const body = `20${plu}${data}`;
+  const sum = [...body].reduce((acc, d, i) => acc + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+  return body + ((10 - (sum % 10)) % 10);
+};
 
 describe('Money paths (مسارات الفلوس)', () => {
   let mainWarehouse;
@@ -100,11 +104,36 @@ describe('Money paths (مسارات الفلوس)', () => {
       expect(r.totalAmount).toBe(80);
     });
 
-    // Known weakness: the check digit is parsed but never verified, so a misread code is accepted.
-    test('رقم التحقق (checksum) لا يتم التحقق منه حاليًا', () => {
+    test('رقم تحقق خاطئ (قراءة غلط بحرف) يترفض ولا يتحول لوزن أو سعر آخر', () => {
       addVariant({ name: 'جبنة', price: 100, sku: '00123' });
-      const wrongCheck = '2000123015009';
-      expect(groceryService.resolveBarcode(wrongCheck).resolved).toBe(true);
+      const good = scaleCode('00123', '01500');
+      expect(groceryService.resolveBarcode(good).resolved).toBe(true);
+      const misread = good.slice(0, 8) + String((Number(good[8]) + 1) % 10) + good.slice(9);
+      expect(groceryService.parseScaleBarcode(misread)).toBeNull();
+      expect(groceryService.resolveBarcode(misread).type).not.toBe('scale_item');
+    });
+    test('قاسم الميزان: وزن بوحدات 10 جرام (قاسم 100) و سعر بالجنيه بلا قروش (قاسم 1)', () => {
+      addVariant({ name: 'جبنة', price: 100, sku: '00123' });
+      groceryService.saveScaleConfig({ prefix: '20', encoding_type: 'weight_grams', data_divisor: 100 });
+      expect(groceryService.resolveBarcode(scaleCode('00123', '00150'))).toMatchObject({ quantity: 1.5, totalAmount: 150 });
+
+      groceryService.saveScaleConfig({ prefix: '20', encoding_type: 'total_price', data_divisor: 1 });
+      expect(groceryService.resolveBarcode(scaleCode('00123', '00035'))).toMatchObject({ totalAmount: 35, quantity: 0.35 });
+    });
+
+    test('قاسم غير مدعوم يترفض', () => {
+      expect(() => groceryService.saveScaleConfig({ prefix: '20', data_divisor: 7 })).toThrow('قاسم');
+    });
+
+    test('كود الميزان (PLU) منفصل عن الـ SKU، وفريد، ويتمسح', () => {
+      const a = addVariant({ name: 'جبنة', price: 100, sku: 'CHEESE-A' });
+      const b = addVariant({ name: 'زيتون', price: 50, sku: 'OLIVE-B' });
+      groceryService.setVariantPlu({ variantId: a, pluCode: '12' });
+      expect(groceryService.resolveBarcode(scaleCode('00012', '01000'))).toMatchObject({ type: 'scale_item', totalAmount: 100 });
+      expect(() => groceryService.setVariantPlu({ variantId: b, pluCode: '00012' })).toThrow('مستخدم');
+      expect(() => groceryService.setVariantPlu({ variantId: b, pluCode: '12ab' })).toThrow('أرقام');
+      groceryService.setVariantPlu({ variantId: a, pluCode: '' });
+      expect(groceryService.resolveBarcode(scaleCode('00012', '01000')).type).not.toBe('scale_item');
     });
   });
 

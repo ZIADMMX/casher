@@ -1,33 +1,46 @@
 // عرض نص قانوني مقسّم بنود (سياسة الخصوصية، عقد الاستخدام). النصوص نفسها في
 // shared/*.json، والقيم بين {{ }} بتتملى من بيانات المحل أو المورّد.
 
-export function fillPlaceholders(text, values) {
+export function fillPlaceholders(text, values, transform = (value) => value) {
   return String(text).replace(/\{\{(\w+)\}\}/g, (match, key) => (
-    Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match
+    Object.prototype.hasOwnProperty.call(values, key) ? transform(values[key]) : match
   ));
 }
 
-/** HTML صفحة مستقلة للطباعة (نافذة الطباعة مالهاش ستايلات التطبيق). */
+export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+
+/**
+ * HTML صفحة مستقلة للطباعة (نافذة الطباعة مالهاش ستايلات التطبيق).
+ * القيم والعنوان بيتعملهم escape (بيانات المحل ممكن تحتوي HTML)؛ `footer` ماركاب موثوق من الكود.
+ */
 export function legalDocumentHtml({ title, subtitle, sections, values, footer = '' }) {
   const body = sections
     .map((section) => `<h2>${section.heading}</h2>${section.body
-      .map((line) => `<p>${fillPlaceholders(line, values)}</p>`).join('')}`)
+      .map((line) => `<p>${fillPlaceholders(line, values, escapeHtml)}</p>`).join('')}`)
     .join('');
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-    <title>${title}</title>
+    <title>${escapeHtml(title)}</title>
     <style>body{font-family:'Segoe UI',Tahoma,sans-serif;line-height:1.9;padding:32px;max-width:760px;margin:auto}
     h1{font-size:22px}h2{font-size:16px;margin-top:22px}p{margin:6px 0}
     .box{border:1px solid #888;padding:12px;margin-top:24px}</style></head>
-    <body><h1>${title}</h1><p><small>${subtitle}</small></p>${body}${footer}</body></html>`;
+    <body><h1>${escapeHtml(title)}</h1><p><small>${escapeHtml(subtitle)}</small></p>${body}${footer}</body></html>`;
 }
 
+// iframe مخفي بدل window.open: main.js بيرفض كل نوافذ window.open، فالطباعة القديمة كانت بتفشل.
 export function printLegalDocument(document_) {
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) return;
-  printWindow.document.write(legalDocumentHtml(document_));
-  printWindow.document.close();
-  printWindow.focus();
-  printWindow.print();
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+  const cleanup = () => frame.remove();
+  frame.onload = () => {
+    frame.contentWindow.onafterprint = cleanup;
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(cleanup, 60000); // shortcut: لو afterprint ما اتطلقش، نشيل الإطار بعد دقيقة
+  };
+  frame.srcdoc = legalDocumentHtml(document_);
+  document.body.appendChild(frame);
 }
 
 export default function LegalDocumentText({ sections, values, style }) {

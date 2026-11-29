@@ -88,6 +88,10 @@ function ensureSalesLedgerGuards(database) {
   if (!itemColumns.includes('unit_cost')) {
     database.exec('ALTER TABLE sale_items ADD COLUMN unit_cost REAL CHECK(unit_cost IS NULL OR unit_cost >= 0)');
   }
+  // Base units that leave stock per sold unit (a carton of 24 = 24): a return puts back the same amount.
+  if (!itemColumns.includes('stock_factor')) {
+    database.exec('ALTER TABLE sale_items ADD COLUMN stock_factor REAL NOT NULL DEFAULT 1');
+  }
   database.exec(TRIGGERS);
 }
 

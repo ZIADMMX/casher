@@ -3,15 +3,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import InitialSetupPage from './pages/InitialSetupPage.jsx';
 import ForcePasswordChangePage from './pages/ForcePasswordChangePage.jsx';
 import Sidebar from './components/Sidebar.jsx';
-import DentalSidebar from './components/dental/DentalSidebar.jsx';
 import POSPage from './pages/POSPage.jsx';
-import DentalCashierView from './components/dental/DentalCashierView.jsx';
-import DentalCommandPalette from './components/dental/DentalCommandPalette.jsx';
-import DentalReportsView from './components/dental/DentalReportsView.jsx';
-import DentalDoctorShareView from './components/dental/DentalDoctorShareView.jsx';
-import DentalRecallView from './components/dental/DentalRecallView.jsx';
-import DentalClinicSettings from './components/dental/DentalClinicSettings.jsx';
-import DentalLabView from './components/dental/DentalLabView.jsx';
 import ReturnsPage from './pages/ReturnsPage.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import ReviewModal from './components/ReviewModal.jsx';
@@ -54,7 +46,6 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
 const KitchenDisplayPage = lazy(() => import('./pages/KitchenDisplayPage.jsx'));
 const ReservationsPage = lazy(() => import('./pages/ReservationsPage.jsx'));
-const MaintenanceWorkshopPage = lazy(() => import('./pages/MaintenanceWorkshopPage.jsx'));
 const BatchesPage = lazy(() => import('./pages/BatchesPage.jsx'));
 const SubscriptionsPage = lazy(() => import('./pages/SubscriptionsPage.jsx'));
 const VehiclesPage = lazy(() => import('./pages/VehiclesPage.jsx'));
@@ -80,7 +71,7 @@ function AppContent() {
   const { configuration, isModuleEnabled } = useBusinessProfile();
   const { settings } = useSettings();
   const profileKey = configuration?.profile?.key || settings?.business_type || settings?.onboarding_sector || 'retail';
-  const defaultPage = (profileKey === 'law_firm' || profileKey === 'maintenance') ? 'today' : profileKey === 'crm' ? 'crm' : 'pos';
+  const defaultPage = profileKey === 'law_firm' ? 'today' : profileKey === 'crm' ? 'crm' : 'pos';
   const [activePage, setActivePage] = useState(defaultPage);
   const [caseToOpen, setCaseToOpen] = useState(null);
   const [openNewCaseOnLoad, setOpenNewCaseOnLoad] = useState(false);
@@ -93,18 +84,6 @@ function AppContent() {
   const [licenseStatus, setLicenseStatus] = useState(null);
   const [licenseError, setLicenseError] = useState('');
   const [activeCertificate, setActiveCertificate] = useState(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  useEffect(() => {
-    if (profileKey !== 'maintenance') return undefined;
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [profileKey]);
   function navigateToPage(page, options = {}) {
     setCaseToOpen(page === 'cases' ? options.caseId || null : null);
     setOpenNewCaseOnLoad(page === 'cases' && options.createCase === true);
@@ -287,7 +266,7 @@ function AppContent() {
     const page = profileKey === 'subscriptions_gym' && activePage === 'subscriptions' ? 'gym-checkout' : activePage;
     if (!isBusinessProfilePageEnabled(page, profileKey, isModuleEnabled)) {
       if (profileKey === 'crm') return <CRMPage />;
-      if (profileKey === 'law_firm' || profileKey === 'maintenance') return <TodayPage onNavigate={navigateToPage} currentUser={currentUser} />;
+      if (profileKey === 'law_firm') return <TodayPage onNavigate={navigateToPage} currentUser={currentUser} />;
       return <POSPage onNavigate={navigateToPage} />;
     }
 
@@ -296,7 +275,6 @@ function AppContent() {
       pos: 'pos.view',
       kitchen: 'pos.view',
       reservations: 'pos.view',
-      'maintenance-workshop': 'enterprise.view',
       batches: 'products.view',
       salon: 'pos.view',
       appointments: 'appointments.view',
@@ -379,19 +357,13 @@ function AppContent() {
       case 'appointments':
         return <AppointmentsPage key={appointmentsTab} initialTab={appointmentsTab} onNavigate={navigateToPage} />;
       case 'pos':
-        return profileKey === 'maintenance'
-          ? <DentalCashierView onNavigate={navigateToPage} />
-          : (
-          <POSPage onNavigate={navigateToPage} />
-        );
+        return <POSPage onNavigate={navigateToPage} />;
       case 'kitchen':
         return <KitchenDisplayPage />;
       case 'reservations':
         return <ReservationsPage />;
       case 'batches':
         return <BatchesPage />;
-      case 'maintenance-workshop':
-        return profileKey === 'maintenance' ? <DentalLabView /> : <MaintenanceWorkshopPage onNavigate={navigateToPage} />;
       case 'salon':
         return <SalonPage />;
       case 'subscriptions':
@@ -401,7 +373,7 @@ function AppContent() {
       case 'work-orders':
         return <WorkOrdersPage />;
       case 'service-reminders':
-        return profileKey === 'maintenance' ? <DentalRecallView /> : <MaintenanceRemindersPage />;
+        return <MaintenanceRemindersPage />;
       case 'workshop-reports':
         return <WorkshopReportsPage onNavigate={navigateToPage} />;
       case 'trainers':
@@ -413,15 +385,15 @@ function AppContent() {
       case 'gym-attendance':
         return <GymAttendancePage />;
       case 'commissions':
-        return profileKey === 'maintenance' ? <DentalDoctorShareView onNavigate={setActivePage} /> : <CommissionsPage />;
+        return <CommissionsPage />;
       case 'returns':
         return <ReturnsPage />;
       case 'shifts':
         return <ShiftsPage />;
       case 'reports':
-        return profileKey === 'maintenance' ? <DentalReportsView /> : <ReportsPage onNavigate={setActivePage} />;
+        return <ReportsPage onNavigate={setActivePage} />;
       case 'recommendations':
-        return <RecommendationsPage />;
+        return <RecommendationsPage sectorKey={profileKey} onNavigate={setActivePage} />;
       case 'customers':
         return <CustomersEntry key={memberIntent ? `m-${memberIntent.customerId}` : 'list'} profileKey={profileKey} memberIntent={memberIntent} onNavigate={setActivePage} onNavigateWithOptions={navigateToPage} />;
       case 'crm':
@@ -439,7 +411,7 @@ function AppContent() {
       case 'leaves':
         return <LeavesPage onNavigate={setActivePage} />;
       case 'settings':
-        return profileKey === 'maintenance' ? <DentalClinicSettings /> : <SettingsPage />;
+        return <SettingsPage />;
       case 'profile':
         return <ProfilePage onOpenAccountSettings={() => setShowProfileModal(true)} />;
       case 'enterprise':
@@ -475,28 +447,15 @@ function AppContent() {
 
   return (
     <PageErrorBoundary key={activePage} pageName={activePage}>
-      <div className={`app-layout ${profileKey === 'maintenance' ? 'dental-app' : ''}`}>
-        {profileKey === 'maintenance' ? (
-          <DentalSidebar
-            activePage={activePage}
-            onNavigate={setActivePage}
-            currentUser={currentUser}
-            onLogout={handleLogout}
-            onOpenProfile={() => setActivePage('profile')}
-          />
-        ) : (
-          <Sidebar
-            activePage={activePage}
-            onNavigate={setActivePage}
-            currentUser={currentUser}
-            onLogout={handleLogout}
-            onOpenProfile={() => setActivePage('profile')}
-            onOpenReview={() => setShowReviewModal(true)}
-          />
-        )}
-        {profileKey === 'maintenance' && (
-          <DentalCommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigateToPage} />
-        )}
+      <div className="app-layout">
+        <Sidebar
+          activePage={activePage}
+          onNavigate={setActivePage}
+          currentUser={currentUser}
+          onLogout={handleLogout}
+          onOpenProfile={() => setActivePage('profile')}
+          onOpenReview={() => setShowReviewModal(true)}
+        />
         <main className="main-content">
           <LicenseBanner
             status={licenseStatus}
@@ -542,7 +501,7 @@ function AppContent() {
           <NotificationToast onNavigate={setActivePage} />
         )}
 
-        {currentUser?.role === 'admin' && profileKey !== 'maintenance' && (
+        {currentUser?.role === 'admin' && (
           <AdaptiveSmartDock
             activePage={activePage}
             onNavigate={navigateToPage}

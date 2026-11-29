@@ -1,5 +1,6 @@
 // Court sessions and their reminders.
 const { db } = require('../../database/db');
+const { transactionOf } = require('../../database/transaction');
 const { createTask } = require('./tasks');
 const { createFinancial } = require('./financials');
 const legalClientInteractionsRepo = require('../legalClientInteractions.repository');
@@ -209,7 +210,7 @@ function releaseSessionReminder(sessionId) {
 // Records what happened in one hearing: the outcome itself, the next hearing it was
 // adjourned to, the task to prepare for it and the expenses paid in court - all or nothing.
 function recordOutcome(sessionId, data) {
-  const run = db.transaction(() => {
+  const run = transactionOf(db).wrap(() => {
     const session = getSessionById(sessionId);
     if (!session) throw new Error('الجلسة غير موجودة');
 

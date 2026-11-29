@@ -1,4 +1,5 @@
 const { db } = require('../database/db');
+const { transactionOf } = require('../database/transaction');
 
 // A variant's ingredients with what selling needs (stock label, cost).
 function getRecipe(variantId) {
@@ -14,7 +15,7 @@ function getRecipe(variantId) {
 
 // Replaces the whole recipe, all or nothing. An empty list removes it.
 function setRecipe(variantId, ingredients) {
-  db.transaction(() => {
+  transactionOf(db).wrap(() => {
     db.prepare('DELETE FROM recipe_items WHERE variant_id = ?').run(variantId);
     const insert = db.prepare('INSERT INTO recipe_items (variant_id, ingredient_variant_id, quantity) VALUES (?, ?, ?)');
     for (const ing of ingredients) insert.run(variantId, ing.variantId, ing.quantity);

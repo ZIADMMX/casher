@@ -1,5 +1,6 @@
 // Case documents and their versions.
 const { db } = require('../../database/db');
+const { transactionOf } = require('../../database/transaction');
 
 function getDocumentsByCaseId(caseId) {
   return db.prepare(`
@@ -14,7 +15,7 @@ function getDocumentsByCaseId(caseId) {
 }
 
 function createDocument(data) {
-  const create = db.transaction(() => {
+  const create = transactionOf(db).wrap(() => {
     const res = db.prepare(`
       INSERT INTO case_documents (
         case_id, title, doc_type, file_path, file_size, version, uploaded_by, notes
@@ -43,7 +44,7 @@ function updateDocument(id, data) {
     doc_type: 'doc_type',
     notes: 'notes',
   };
-  const update = db.transaction(() => {
+  const update = transactionOf(db).wrap(() => {
     const entries = Object.entries(columns).filter(([key]) => Object.hasOwn(data, key));
     if (entries.length) {
       db.prepare(`UPDATE case_documents SET ${entries.map(([, column]) => `${column} = ?`).join(', ')} WHERE id = ?`)

@@ -24,11 +24,11 @@ const RESOURCE_PERMISSIONS = {
   'packages': 'subscriptions',
   'commissions': 'commissions',
   'reports': 'reports',
+  'insights': 'reports',
   'settings': 'settings',
   'enterprise': 'enterprise',
   'shifts': 'shifts',
   'appointments': 'appointments',
-  'dental': 'appointments',
   'cases': 'cases',
   'courts': 'cases',
   'salon': 'pos',
@@ -56,7 +56,7 @@ const RESOURCE_PERMISSIONS = {
 };
 
 function isReadAction(action) {
-  return /^(get|list|find|search|check|preview|current|status|diagnostics|history|summary|stats|kpis|by|select|analyze|predict|suggest|detect|ask|generate)/i.test(action);
+  return /^(get|list|find|search|check|preview|current|status|diagnostics|history|summary|stats|kpis|by|select|analyze|predict|suggest|detect|ask|generate(?!Period))/i.test(action);
 }
 
 /**
@@ -116,7 +116,9 @@ function getPermissionForChannel(channel, args = []) {
   if (resource === 'loyalty') return action === 'adjust' ? 'customers.edit' : 'pos.view';
   if (resource === 'delivery') return isReadAction(action) ? 'pos.view' : 'pos.sell';
   if (resource === 'crm') {
-    if (/^(get|check|list|export|openAttachment)/i.test(action)) return 'customers.view';
+    // A bulk export of customer details is not the same as viewing one customer.
+    if (/^export/i.test(action)) return 'reports.export';
+    if (/^(get|check|list|openAttachment)/i.test(action)) return 'customers.view';
     return /^(create|add|import)/i.test(action) ? 'customers.create' : 'customers.edit';
   }
   if (resource === 'export') {

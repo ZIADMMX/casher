@@ -53,18 +53,6 @@ export const SECTOR_CARDS = [
     ),
   },
   {
-    key: 'maintenance',
-    title: 'عيادات أسنان ومراكز طبية',
-    subtitle: 'Dental Clinic',
-    desc: 'ملفات مرضى ورسم أسنان، خطط علاج ومواعيد كراسي، معمل ومستحقات وحصص أطباء',
-    badge: 'مرضى + كراسي + خطط علاج',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 5.5C10 3.5 6 3.5 5 7c-.8 3 1 5 1.7 8.2.4 2 .9 5.8 2.3 5.8 1.7 0 1.4-4.8 3-4.8s1.3 4.8 3 4.8c1.4 0 1.9-3.8 2.3-5.8C18 12 19.8 10 19 7c-1-3.5-5-3.5-7-1.5z" />
-      </svg>
-    ),
-  },
-  {
     key: 'subscriptions_gym',
     soon: true,
     title: 'صالات رياضية وجيم',
