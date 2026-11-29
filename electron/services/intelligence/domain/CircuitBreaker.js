@@ -1,3 +1,4 @@
+const { logWarn } = require('../../logger.service');
 /**
  * CircuitBreaker
  * 
@@ -128,7 +129,7 @@ class CircuitBreaker {
 
     if (this.state === 'HALF_OPEN' || this.failureCount >= this.failureThreshold) {
       this.state = 'OPEN';
-      console.warn(`[CircuitBreaker] Circuit TRIPPED to OPEN state. Error: ${err?.message || err}`);
+      logWarn(`[CircuitBreaker] Circuit TRIPPED to OPEN state. Error: ${err?.message || err}`);
     }
   }
 

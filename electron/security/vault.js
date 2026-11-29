@@ -1,3 +1,4 @@
+const { logWarn } = require('../services/logger.service');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -70,7 +71,7 @@ function encryptSecret(plainText) {
     return `enc:gcm:${iv.toString('hex')}:${tag}:${ciphertext}`;
   } catch (err) {
     // Never fall back to storing the secret in plain text.
-    console.warn('Vault encryption failed:', err.message);
+    logWarn('Vault encryption failed:', err.message);
     throw new Error('تعذر تشفير البيانات السرية، لم يتم حفظها');
   }
 }
@@ -87,7 +88,7 @@ function decryptSecret(cipherText) {
       if (!safeStorage) return null;
       return safeStorage.decryptString(Buffer.from(base64Data, 'base64'));
     } catch (err) {
-      console.warn('Failed to decrypt safeStorage secret:', err.message);
+      logWarn('Failed to decrypt safeStorage secret:', err.message);
       return null;
     }
   }
@@ -105,7 +106,7 @@ function decryptSecret(cipherText) {
         decrypted += decipher.final('utf8');
         return decrypted;
       } catch (err) {
-        console.warn('Failed to decrypt AES-256-GCM secret:', err.message);
+        logWarn('Failed to decrypt AES-256-GCM secret:', err.message);
         return null;
       }
     }

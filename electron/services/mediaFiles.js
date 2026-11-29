@@ -36,4 +36,23 @@ function remove(value) {
   try { fs.unlinkSync(path.join(dir(), value.slice(5))); } catch {}
 }
 
-module.exports = { save, load, remove };
+// Rows written before photos moved to files still hold base64 inside shop.db. Run once at startup: moves them out,
+// writes the file first and updates the row after, so a failure leaves a harmless orphan file, never a lost picture.
+function migrateLegacy(database) {
+  let moved = 0;
+  const intakes = database.prepare("SELECT work_order_id, photos, signature FROM work_order_intakes WHERE photos LIKE '%data:image/%' OR signature LIKE 'data:image/%'").all();
+  for (const row of intakes) {
+    try {
+      const photos = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(row.photos)).map(([k, v]) => [k, save(v)])));
+      database.prepare('UPDATE work_order_intakes SET photos = ?, signature = ? WHERE work_order_id = ?').run(photos, save(row.signature), row.work_order_id);
+      moved += 1;
+    } catch { /* leave this row as it is */ }
+  }
+  for (const row of database.prepare("SELECT id, data FROM work_order_photos WHERE data LIKE 'data:image/%'").all()) {
+    database.prepare('UPDATE work_order_photos SET data = ? WHERE id = ?').run(save(row.data), row.id);
+    moved += 1;
+  }
+  return moved;
+}
+
+module.exports = { save, load, remove, migrateLegacy };

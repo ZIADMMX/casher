@@ -1,3 +1,4 @@
+const { logWarn } = require('../../logger.service');
 const { makeInsight } = require('./insightContract');
 
 // What every sector must provide: a name and its detectors. The engine only ever calls run(), so a new sector
@@ -22,7 +23,7 @@ class SectorPack {
         }
       } catch (err) {
         failed += 1;
-        console.warn(`[${this.constructor.name}] detector failed:`, err?.message || err);
+        logWarn(`[${this.constructor.name}] detector failed:`, err?.message || err);
       }
     }
     return { insights, failed };

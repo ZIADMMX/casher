@@ -4,6 +4,7 @@ try {
 } catch {
   defaultDb = null;
 }
+const { logWarn } = require('../../logger.service');
 const { transactionOf } = require('../../../database/transaction');
 
 /**
@@ -86,7 +87,7 @@ class TelemetryStore {
       return true;
     } catch (err) {
       // Defensive logging: Fail-safe guarantee
-      console.warn('[TelemetryStore] Failed to record event:', err?.message || err);
+      logWarn('[TelemetryStore] Failed to record event:', err?.message || err);
       return false;
     }
   }
@@ -120,7 +121,7 @@ class TelemetryStore {
 
       return insertMany(events);
     } catch (err) {
-      console.warn('[TelemetryStore] Batch recording failed:', err?.message || err);
+      logWarn('[TelemetryStore] Batch recording failed:', err?.message || err);
       return 0;
     }
   }
@@ -173,7 +174,7 @@ class TelemetryStore {
         };
       });
     } catch (err) {
-      console.warn('[TelemetryStore] getRecentEvents failed:', err?.message || err);
+      logWarn('[TelemetryStore] getRecentEvents failed:', err?.message || err);
       return [];
     }
   }
@@ -214,7 +215,7 @@ class TelemetryStore {
 
       return this.db.prepare(query).all(...params);
     } catch (err) {
-      console.warn('[TelemetryStore] getSequentialPairs failed:', err?.message || err);
+      logWarn('[TelemetryStore] getSequentialPairs failed:', err?.message || err);
       return [];
     }
   }
@@ -256,7 +257,7 @@ class TelemetryStore {
         .map((r) => Number(r.metric_val))
         .filter((val) => typeof val === 'number' && !Number.isNaN(val) && Number.isFinite(val));
     } catch (err) {
-      console.warn('[TelemetryStore] getNumericHistory failed:', err?.message || err);
+      logWarn('[TelemetryStore] getNumericHistory failed:', err?.message || err);
       return [];
     }
   }
@@ -298,7 +299,7 @@ class TelemetryStore {
 
       return true;
     } catch (err) {
-      console.warn('[TelemetryStore] Pruning failed:', err?.message || err);
+      logWarn('[TelemetryStore] Pruning failed:', err?.message || err);
       return false;
     }
   }

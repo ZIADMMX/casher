@@ -1,3 +1,4 @@
+const { logWarn } = require('../services/logger.service');
 const { logInfo } = require('../services/logInfo');
 /**
  * SSL Certificate Manager — Kashiear POS
@@ -256,7 +257,7 @@ function getOrCreateCert(userDataPath) {
       _certCacheKey = cacheKey;
       return _certCache;
     }
-    console.warn('[SSL] Existing certificate is invalid or its SAN list changed; rotating certificate.');
+    logWarn('[SSL] Existing certificate is invalid or its SAN list changed; rotating certificate.');
   }
 
   // ── Generate new self-signed RSA-2048 + SHA-256 cert ────────────

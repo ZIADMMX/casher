@@ -1,4 +1,5 @@
 'use strict';
+const { logWarn } = require('../logger.service');
 const { logInfo } = require('../logInfo');
 
 /**
@@ -116,7 +117,7 @@ class LanEventSubscriber {
 
       this.ws.on('error', (err) => {
         this.isConnected = false;
-        console.warn(`[LanEventSubscriber] WebSocket error:`, err?.message || err);
+        logWarn(`[LanEventSubscriber] WebSocket error:`, err?.message || err);
       });
     } catch (err) {
       this.isConnected = false;
@@ -138,7 +139,7 @@ class LanEventSubscriber {
       try {
         listener(event);
       } catch (err) {
-        console.warn('[LanEventSubscriber] Listener error:', err);
+        logWarn('[LanEventSubscriber] Listener error:', err);
       }
     }
 

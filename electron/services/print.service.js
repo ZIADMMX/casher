@@ -541,7 +541,7 @@ function buildBarcodeLabelHtml(variant) {
         });
       } catch (err) {
         // logError runs in Node context only; inside the renderer we only have console.
-        console.error('[BarcodeGeneration]', err);
+        logError('[BarcodeGeneration]', err);
       }
       window.onload = () => window.print();
     </script>

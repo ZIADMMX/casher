@@ -1,4 +1,5 @@
 // Automation rules and evaluating them when business events fire.
+const { logWarn } = require('../logger.service');
 const enterpriseRepo = require('../../repositories/enterprise.repository');
 const NotificationsService = require('../notifications.service');
 
@@ -94,7 +95,7 @@ function evaluateEventAutomations(triggerEvent, eventPayload = {}) {
                 notes: `مكافأة تلقائية بموجب القاعدة: ${rule.rule_name}`
               });
             } catch (e) {
-              console.warn('[AutomationEngine] addInteraction warning:', e.message);
+              logWarn('[AutomationEngine] addInteraction warning:', e.message);
             }
           }
           break;
@@ -111,7 +112,7 @@ function evaluateEventAutomations(triggerEvent, eventPayload = {}) {
                 notes: actionPayload.message || `ملاحظة تم إنشاؤها تلقائياً عند حدوث ${triggerEvent}`
               });
             } catch (e) {
-              console.warn('[AutomationEngine] addCustomerNote warning:', e.message);
+              logWarn('[AutomationEngine] addCustomerNote warning:', e.message);
             }
           }
           NotificationsService.notify({
@@ -129,7 +130,7 @@ function evaluateEventAutomations(triggerEvent, eventPayload = {}) {
       }
     }
   } catch (err) {
-    console.warn('[AutomationEngine] Evaluation warning:', err.message);
+    logWarn('[AutomationEngine] Evaluation warning:', err.message);
   }
 }
 

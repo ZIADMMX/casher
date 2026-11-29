@@ -1,4 +1,5 @@
 'use strict';
+const { logWarn } = require('../logger.service');
 const { logInfo } = require('../logInfo');
 
 /**
@@ -54,7 +55,7 @@ class LanEventBroadcaster {
     });
 
     this.wss.on('error', (err) => {
-      console.warn('[LanEventBroadcaster] WebSocket server error:', err?.message || err);
+      logWarn('[LanEventBroadcaster] WebSocket server error:', err?.message || err);
     });
 
     this._startHeartbeat();
@@ -91,7 +92,7 @@ class LanEventBroadcaster {
     });
 
     socket.on('error', (err) => {
-      console.warn('[LanEventBroadcaster] Socket error for client:', socket.remoteIp, err?.message || err);
+      logWarn('[LanEventBroadcaster] Socket error for client:', socket.remoteIp, err?.message || err);
       this.clients.delete(socket);
     });
 
@@ -179,7 +180,7 @@ class LanEventBroadcaster {
       const payload = JSON.stringify({ type, data, timestamp: Date.now() });
       socket.send(payload);
     } catch (err) {
-      console.warn('[LanEventBroadcaster] Failed to send to socket:', err?.message || err);
+      logWarn('[LanEventBroadcaster] Failed to send to socket:', err?.message || err);
     }
   }
 

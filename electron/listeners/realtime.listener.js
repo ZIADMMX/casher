@@ -10,6 +10,7 @@
  * receive instant WebSocket updates (< 10ms) without manual browser refreshes.
  */
 
+const { logWarn } = require('../services/logger.service');
 const eventBus = require('../services/eventBus.service');
 const lanEventBroadcaster = require('../services/realtime/LanEventBroadcaster');
 
@@ -43,7 +44,7 @@ eventBus.on('sale:created', (payload) => {
       timestamp: Date.now(),
     });
   } catch (err) {
-    console.warn('[RealtimeListener] Error handling sale:created:', err?.message || err);
+    logWarn('[RealtimeListener] Error handling sale:created:', err?.message || err);
   }
 });
 
@@ -59,7 +60,7 @@ eventBus.on('shift:mutated', (payload) => {
       timestamp: Date.now(),
     });
   } catch (err) {
-    console.warn('[RealtimeListener] Error handling shift:mutated:', err?.message || err);
+    logWarn('[RealtimeListener] Error handling shift:mutated:', err?.message || err);
   }
 });
 
@@ -76,7 +77,7 @@ eventBus.on('inventory:mutated', (payload) => {
       timestamp: Date.now(),
     });
   } catch (err) {
-    console.warn('[RealtimeListener] Error handling inventory:mutated:', err?.message || err);
+    logWarn('[RealtimeListener] Error handling inventory:mutated:', err?.message || err);
   }
 });
 
@@ -96,7 +97,7 @@ eventBus.on('return:created', (payload) => {
       timestamp: Date.now(),
     });
   } catch (err) {
-    console.warn('[RealtimeListener] Error handling return:created:', err?.message || err);
+    logWarn('[RealtimeListener] Error handling return:created:', err?.message || err);
   }
 });
 
@@ -108,7 +109,7 @@ eventBus.on('kitchen:order_dispatched', (payload) => {
       timestamp: Date.now(),
     });
   } catch (err) {
-    console.warn('[RealtimeListener] Error handling kitchen:order_dispatched:', err?.message || err);
+    logWarn('[RealtimeListener] Error handling kitchen:order_dispatched:', err?.message || err);
   }
 });
 
@@ -145,7 +146,7 @@ eventBus.on('fraud:alert_dispatched', (payload) => {
       });
     } catch {}
   } catch (err) {
-    console.warn('[RealtimeListener] Error handling fraud:alert_dispatched:', err?.message || err);
+    logWarn('[RealtimeListener] Error handling fraud:alert_dispatched:', err?.message || err);
   }
 });
 

@@ -1,3 +1,4 @@
+const { logError } = require('./logger.service');
 const crypto = require('node:crypto');
 const repo = require('../repositories/webhooks.repository');
 
@@ -83,7 +84,7 @@ function dispatch(event, payload) {
   try {
     hooks = repo.listWebhooks().filter((h) => h.is_active && h.events.includes(event));
   } catch (error) {
-    console.error('[webhooks] تعذر قراءة الويب هوكس:', error.message);
+    logError('[webhooks] تعذر قراءة الويب هوكس:', error.message);
     return;
   }
   for (const hook of hooks) {

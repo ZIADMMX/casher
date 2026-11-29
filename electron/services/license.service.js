@@ -1,3 +1,4 @@
+const { logWarn } = require('./logger.service');
 const dbRepo = require('../repositories/settings.repository');
 const { parseLicenseKey } = require('../security/licenseSigning');
 const { getMachineHardwareId } = require('../security/deviceId');
@@ -60,7 +61,7 @@ function getLicenseStatus(now = Date.now(), { updateClock = true } = {}) {
   const lastKnownClock = hasLastKnownClock ? parsedLastKnownClock : now;
   if (now < lastKnownClock - 60000) {
     // Clock was set back by more than 1 minute
-    console.warn('تنبيه: تم اكتشاف تلاعب في ساعة النظام!');
+    logWarn('تنبيه: تم اكتشاف تلاعب في ساعة النظام!');
     if (!clockRollbackDetected) {
       dbRepo.set('clock_rollback_detected', '1');
     }

@@ -1,3 +1,4 @@
+const { logWarn } = require('../logger.service');
 let defaultDb = null;
 try {
   defaultDb = require('../../database/connection').db;
@@ -122,7 +123,7 @@ class DynamicSafetyStockEngine {
           }
         }
       } catch (err) {
-        console.warn(`[DynamicSafetyStockEngine] Error loading history for variant ${variantId}:`, err?.message || err);
+        logWarn(`[DynamicSafetyStockEngine] Error loading history for variant ${variantId}:`, err?.message || err);
       }
     }
 
@@ -245,7 +246,7 @@ class DynamicSafetyStockEngine {
 
       return results;
     } catch (err) {
-      console.warn('[DynamicSafetyStockEngine] evaluateInventoryStock failed:', err?.message || err);
+      logWarn('[DynamicSafetyStockEngine] evaluateInventoryStock failed:', err?.message || err);
       return [];
     }
   }

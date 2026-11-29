@@ -1,5 +1,5 @@
 const eventBus = require('../services/eventBus.service');
-const { logError } = require('../services/logger.service');
+const { logError, logWarn } = require('../services/logger.service');
 const NotificationsService = require('../services/notifications.service');
 const variantsRepo = require('../repositories/productVariants.repository');
 
@@ -59,7 +59,7 @@ eventBus.on('sale:created', ({
       });
     }
   } catch (auditErr) {
-    console.warn('تنبيه تسجيل حركة البيع في سجل التدقيق:', auditErr.message);
+    logWarn('تنبيه تسجيل حركة البيع في سجل التدقيق:', auditErr.message);
   }
 });
 
@@ -85,7 +85,7 @@ eventBus.on('sale:created', ({
       session?.id
     );
   } catch (e) {
-    console.warn('تنبيه فحص العمولات:', e.message);
+    logWarn('تنبيه فحص العمولات:', e.message);
   }
 });
 

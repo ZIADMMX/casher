@@ -148,10 +148,7 @@ describe('Load Balancer Engine (Multi-Core Processing & Enterprise Node Balancin
       expect(result).toBe('completed');
       expect(callCount).toBe(1);
       expect(succeedingListener).toHaveBeenCalledTimes(1);
-      expect(consoleError).toHaveBeenCalledWith(
-        '[LoadBalancer] Listener for "task:success" failed:',
-        listenerError
-      );
+      expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('[LoadBalancer] Listener for "task:success" failed:'));
     } finally {
       loadBalancer.off('task:success', throwingListener);
       loadBalancer.off('task:success', succeedingListener);

@@ -1,4 +1,5 @@
 // Startup seed: installs the built-in modules, profiles, roles and workflows.
+const { logError } = require('../logger.service');
 const enterpriseRepo = require('../../repositories/enterprise.repository');
 const { DEFAULT_MODULES, DEFAULT_PROFILES, PROFILE_BASELINE_MODULES, DEFAULT_ROLES } = require('./defaults');
 const { setActiveBusinessProfile } = require('./profiles');
@@ -150,7 +151,7 @@ function seedEnterpriseDefaults() {
     return true;
 
   } catch (err) {
-    console.error('Failed to seed enterprise defaults:', err.message);
+    logError('Failed to seed enterprise defaults:', err.message);
     return false;
   }
 }

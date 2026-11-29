@@ -1,3 +1,4 @@
+const { logError } = require('./logger.service');
 const commissionsRepo = require('../repositories/commissions.repository');
 const commissionsCache = require('./commissions.cache');
 const NotificationsService = require('./notifications.service');
@@ -155,7 +156,7 @@ function evaluateSaleCommissions(saleData, saleId, userId) {
 
     commissionsCache.invalidate();
   } catch (err) {
-    console.error('خطأ أثناء تقييم عمولات الفاتورة:', err.message);
+    logError('خطأ أثناء تقييم عمولات الفاتورة:', err.message);
   }
 }
 
@@ -188,7 +189,7 @@ function evaluateDebtCollectionCommission(paymentAmount, paymentId, userId) {
     }
     commissionsCache.invalidate();
   } catch (err) {
-    console.error('خطأ أثناء تقييم عمولة تحصيل الدين:', err.message);
+    logError('خطأ أثناء تقييم عمولة تحصيل الدين:', err.message);
   }
 }
 

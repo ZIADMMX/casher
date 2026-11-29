@@ -8,6 +8,7 @@
  * 4. Task Segregation (Fast-Lane POS sales vs Heavy-Lane Analytics/Reports)
  */
 
+const { logError } = require('./logger.service');
 const os = require('node:os');
 const EventEmitter = require('node:events');
 
@@ -114,7 +115,7 @@ class LoadBalancer extends EventEmitter {
       try {
         listener.apply(this, args);
       } catch (err) {
-        console.error(`[LoadBalancer] Listener for "${event}" failed:`, err);
+        logError(`[LoadBalancer] Listener for "${event}" failed:`, err);
       }
     }
     return listeners.length > 0;

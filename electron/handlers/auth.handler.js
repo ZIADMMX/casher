@@ -1,3 +1,4 @@
+const { logWarn } = require('../services/logger.service');
 const authService = require('../services/auth.service');
 const { safeHandle } = require('./safeHandle');
 const {
@@ -84,14 +85,14 @@ function registerAuthHandlers() {
         rolledBack = true;
       }
     } catch (err) {
-      console.warn('[Security/Rollback] Rollback on breach report:', err.message);
+      logWarn('[Security/Rollback] Rollback on breach report:', err.message);
     }
 
     // 2. Invalidate and revoke the JWT token immediately
     try {
       authService.logout(callerId);
     } catch (err) {
-      console.warn('[Security/Logout] Logout on breach report:', err.message);
+      logWarn('[Security/Logout] Logout on breach report:', err.message);
     }
 
     // 3. Log security breach in audit

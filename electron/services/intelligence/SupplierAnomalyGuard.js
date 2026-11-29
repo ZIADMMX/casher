@@ -4,6 +4,7 @@ try {
 } catch {
   defaultDb = null;
 }
+const { logWarn } = require('../logger.service');
 const { AnomalyDetector } = require('./domain/AnomalyDetector');
 
 /**
@@ -80,7 +81,7 @@ class SupplierAnomalyGuard {
         },
       };
     } catch (err) {
-      console.warn('[SupplierAnomalyGuard] getSupplierStats failed:', err?.message || err);
+      logWarn('[SupplierAnomalyGuard] getSupplierStats failed:', err?.message || err);
       return { count: 0, isReliable: false, mean: 0, median: 0, min: 0, max: 0, normalRange: { min: 0, max: 0 } };
     }
   }

@@ -52,4 +52,18 @@ function logError(context, err) {
   }
 }
 
-module.exports = { logError, MAX_LOG_BYTES };
+// Non-fatal problems: kept in the same rotating log file, but not forwarded to the error reporter.
+function logWarn(context, detail) {
+  const text = detail === undefined ? '' : ` ${detail instanceof Error ? detail.message : (typeof detail === 'string' ? detail : JSON.stringify(detail))}`;
+  const message = `[${new Date().toISOString()}] [WARN] ${context}${text}\n`;
+  try {
+    const logFile = getLogFile();
+    rotateIfLarge(logFile);
+    fs.appendFileSync(logFile, message);
+  } catch {
+    // best effort
+  }
+  console.warn(...(detail === undefined ? [context] : [context, detail]));
+}
+
+module.exports = { logError, logWarn, MAX_LOG_BYTES };

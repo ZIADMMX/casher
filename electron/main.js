@@ -24,6 +24,12 @@ process.on('unhandledRejection', (reason) => {
   logError('MainProcessUnhandledRejection', err);
 });
 
+// Native crashes are not JS errors: minidumps stay on this PC (never uploaded), and a GPU/utility process dying is logged.
+try { require('electron').crashReporter.start({ uploadToServer: false }); } catch {}
+app.on('child-process-gone', (_event, details) => {
+  logError('ChildProcessGone', new Error(`${details.type}: ${details.reason} (exit ${details.exitCode})`));
+});
+
 // إعداد مسار بيانات التطبيق وقاعدة البيانات: AppData النظامي في الإنتاج مع دعم المجلد المحلي في التطوير
 function setupUserDataDirectory() {
   const customUserDataDir = process.env.FOX_USER_DATA_DIR || process.env.FOX_E2E_USER_DATA_DIR;
@@ -234,6 +240,12 @@ async function backupBeforeMigrationIfNeeded() {
 
 function runMigrations() {
   runAllMigrations();
+  try {
+    const moved = require('./services/mediaFiles').migrateLegacy(db);
+    if (moved) logError('MediaMigration', `moved ${moved} legacy base64 pictures out of the database`);
+  } catch (err) {
+    logError('MediaMigration', err);
+  }
 }
 
 function startSafeInterval(name, callback, intervalMs) {

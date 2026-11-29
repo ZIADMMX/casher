@@ -1,6 +1,6 @@
 const { BrowserWindow, Notification } = require('electron');
 const NotificationsRepository = require('../repositories/notifications.repository');
-const { logError } = require('./logger.service');
+const { logError, logWarn } = require('./logger.service');
 
 // Electron drops a toast (and its click handler) once it is garbage collected, so live ones are kept here.
 const liveToasts = new Set();
@@ -49,7 +49,7 @@ const NotificationsService = {
   // dedupeKey: skip if the same alert was already raised in the last 24h (e.g. low stock on every sale).
   notify({ userId = null, type, title, message, linkPage = null, desktop = true, dedupeKey = null }) {
     if (!type || !title || !message) {
-      console.warn('تنبيه: محاولة إنشاء إشعار بدون بيانات مكتملة');
+      logWarn('تنبيه: محاولة إنشاء إشعار بدون بيانات مكتملة');
       return null;
     }
 

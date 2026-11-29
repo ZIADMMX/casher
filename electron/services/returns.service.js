@@ -1,3 +1,4 @@
+const { logWarn } = require('./logger.service');
 const { db } = require('../database/db');
 const { transactionOf } = require('../database/transaction');
 const returnsRepo = require('../repositories/returns.repository');
@@ -123,7 +124,7 @@ function processReturn({
       try {
         groceryRepo.restockBatchQuantity(parsedVariantId, baseQty);
       } catch (err) {
-        console.warn('تنبيه: تعذر إعادة تعبئة تشغيلة المرتجع:', err.message);
+        logWarn('تنبيه: تعذر إعادة تعبئة تشغيلة المرتجع:', err.message);
       }
     }
 
@@ -152,7 +153,7 @@ function processReturn({
       try {
         groceryRepo.deductFifoBatchQuantity(parsedExchangeVariantId, parsedQty);
       } catch (err) {
-        console.warn('تنبيه: تعذر خصم تشغيلة الصنف البديل:', err.message);
+        logWarn('تنبيه: تعذر خصم تشغيلة الصنف البديل:', err.message);
       }
       const totalPriceDifference = Number(newVariant.selling_price) * parsedQty - refundAmount;
       exchangePriceDifference = Math.round(totalPriceDifference * 100) / 100;
@@ -184,7 +185,7 @@ function processReturn({
     try {
       require('./loyalty.service').reverseForReturn(parsedSaleId, refundAmount);
     } catch (loyaltyError) {
-      console.warn('تعذر عكس نقاط الولاء للمرتجع:', loyaltyError.message);
+      logWarn('تعذر عكس نقاط الولاء للمرتجع:', loyaltyError.message);
     }
 
     return { returnId, exchangeInfo };

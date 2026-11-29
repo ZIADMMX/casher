@@ -1,3 +1,4 @@
+const { logWarn, logError } = require('../services/logger.service');
 const { ipcMain } = require('electron');
 const authService = require('../services/auth.service');
 const { getPermissionForChannel } = require('../security/permissions');
@@ -163,10 +164,10 @@ function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
           const { db } = require('../database/db');
           if (db && db.inTransaction) {
             db.prepare('ROLLBACK').run();
-            console.warn(`[AccessControl/Rollback] Active transaction rolled back due to permission breach on ${channel}`);
+            logWarn(`[AccessControl/Rollback] Active transaction rolled back due to permission breach on ${channel}`);
           }
         } catch (rbErr) {
-          console.error('[AccessControl/Rollback] Error during rollback:', rbErr.message);
+          logError('[AccessControl/Rollback] Error during rollback:', rbErr.message);
         }
 
         // 2. Invalidate and delete JWT session token
@@ -175,7 +176,7 @@ function safeHandle(channel, schemaOrHandler, maybeHandler, options = {}) {
         try {
           authService.logout(callerId);
         } catch (loErr) {
-          console.warn('[AccessControl/Logout] Error during token revocation:', loErr.message);
+          logWarn('[AccessControl/Logout] Error during token revocation:', loErr.message);
         }
 
         // 3. Notify the renderer window immediately to kick the user out to login

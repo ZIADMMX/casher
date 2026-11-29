@@ -1,3 +1,4 @@
+const { logWarn } = require('../logger.service');
 const { TelemetryStore } = require('./infrastructure/TelemetryStore');
 const { FrecencyScorer } = require('./domain/FrecencyScorer');
 const { MarkovWorkflowPredictor } = require('./domain/MarkovWorkflowPredictor');
@@ -51,7 +52,7 @@ class AdaptiveEngine {
     try {
       this.telemetryStore.recordEvent(event);
     } catch (err) {
-      console.warn('[AdaptiveEngine] Error tracking event:', err?.message || err);
+      logWarn('[AdaptiveEngine] Error tracking event:', err?.message || err);
     }
   }
 

@@ -1,4 +1,5 @@
 ﻿const customersRepo = require('../repositories/customers.repository');
+const { logError } = require('./logger.service');
 const salesRepo = require('../repositories/sales.repository');
 const shiftsRepo = require('../repositories/shifts.repository');
 const { requireAdmin, requireAuth, getCurrentSession } = require('./auth.service');
@@ -41,7 +42,7 @@ function addCustomer({
         dueDate: dueDate || null,
       });
     } catch (err) {
-      console.error('Failed to add initial debt for customer:', err);
+      logError('Failed to add initial debt for customer:', err);
     }
   }
 

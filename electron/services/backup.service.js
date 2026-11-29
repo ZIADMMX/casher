@@ -114,6 +114,8 @@ function removeDatabaseSidecars() {
   }
 }
 
+const mediaDir = () => path.join(path.dirname(dbPath), 'media');
+
 async function backupToFile(filePath) {
   const tempPath = makeTempPath(filePath, 'backup');
   try {
@@ -148,6 +150,8 @@ async function backupNow(destFilePath) {
     if (!savePath) return { success: false, canceled: true, filePath: null, path: null };
 
     await backupToFile(savePath);
+    // Photos and signatures are files next to the database; a backup without them restores with empty pictures.
+    if (fs.existsSync(mediaDir())) fs.cpSync(mediaDir(), `${savePath}.media`, { recursive: true });
     return { success: true, filePath: savePath, path: savePath };
   } catch (err) {
     logError('BackupNow', err);
@@ -213,6 +217,11 @@ async function restoreDatabase(sourceFilePath) {
     restoreTempPath = null;
     removeDatabaseSidecars();
     verifyDatabase(dbPath);
+    try {
+      if (fs.existsSync(`${sourceFilePath}.media`)) fs.cpSync(`${sourceFilePath}.media`, mediaDir(), { recursive: true, force: false });
+    } catch (mediaError) {
+      logError('RestoreMedia', mediaError);
+    }
     // The restored revoked_tokens table is older than the live one, so logged-out
     // tokens could work again: rotate the secret so everyone signs in afresh.
     require('./session.service').rotateSecret();

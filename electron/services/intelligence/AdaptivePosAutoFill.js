@@ -1,3 +1,4 @@
+const { logWarn } = require('../logger.service');
 let defaultDb = null;
 try {
   defaultDb = require('../../database/connection').db;
@@ -159,7 +160,7 @@ class AdaptivePosAutoFill {
         isLearned: true,
       };
     } catch (err) {
-      console.warn('[AdaptivePosAutoFill] getSmartPaymentDefault failed:', err?.message || err);
+      logWarn('[AdaptivePosAutoFill] getSmartPaymentDefault failed:', err?.message || err);
       return {
         recommendedPaymentMethod: 'cash',
         confidencePercent: 100,
@@ -205,7 +206,7 @@ class AdaptivePosAutoFill {
       const top = this.db.prepare(query).get(...params);
       return top ? top.warehouse_id : null;
     } catch (err) {
-      console.warn('[AdaptivePosAutoFill] getSmartWarehouseDefault failed:', err?.message || err);
+      logWarn('[AdaptivePosAutoFill] getSmartWarehouseDefault failed:', err?.message || err);
       return null;
     }
   }

@@ -1,4 +1,5 @@
 // Ticket workflows: statuses, transitions and tickets, plus the preset workflows.
+const { logError } = require('../logger.service');
 const enterpriseRepo = require('../../repositories/enterprise.repository');
 const NotificationsService = require('../notifications.service');
 
@@ -108,7 +109,7 @@ function seedDefaultWorkflows(forceReset = false) {
 
     return enterpriseRepo.getWorkflows();
   } catch (err) {
-    console.error('Error seeding default workflows:', err.message);
+    logError('Error seeding default workflows:', err.message);
     return [];
   }
 }

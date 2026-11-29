@@ -1,3 +1,4 @@
+const { logError } = require('../services/logger.service');
 const { db } = require('../database/db');
 
 /**
@@ -47,7 +48,7 @@ function log({
 
     return result ? result.lastInsertRowid : null;
   } catch (err) {
-    console.error('فشل تسجيل حركة في سجل التدقيق:', err.message);
+    logError('فشل تسجيل حركة في سجل التدقيق:', err.message);
     return null;
   }
 }

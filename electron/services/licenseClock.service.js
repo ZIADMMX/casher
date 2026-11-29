@@ -1,3 +1,4 @@
+const { logWarn } = require('./logger.service');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -60,7 +61,7 @@ function saveAnchor(serverTime) {
     store.set(RUNTIME_KEY, '0');
     runtimeMark = null;
   } catch (error) {
-    console.warn('Failed to persist license time anchor:', error.message);
+    logWarn('Failed to persist license time anchor:', error.message);
   }
 }
 
@@ -100,7 +101,7 @@ function offlineTrustedNow(networkError) {
       store.set(RUNTIME_KEY, String(Math.round(runtime)));
       runtimeMark = monotonicNow;
     } catch (error) {
-      console.warn('Failed to persist license offline runtime:', error.message);
+      logWarn('Failed to persist license offline runtime:', error.message);
     }
   }
 
@@ -108,7 +109,7 @@ function offlineTrustedNow(networkError) {
     try {
       store.set(LAST_SEEN_WALL_KEY, String(wallNow));
     } catch (error) {
-      console.warn('Failed to persist license last-seen time:', error.message);
+      logWarn('Failed to persist license last-seen time:', error.message);
     }
   }
 
@@ -123,7 +124,7 @@ async function fetchTrustedTimeOrFallback(endpoint) {
     try {
       getAnchorStore().set(SERVER_TRIAL_START_KEY, String(trialStart));
     } catch (error) {
-      console.warn('Failed to persist server trial start:', error.message);
+      logWarn('Failed to persist server trial start:', error.message);
     }
     return serverTime;
   } catch (error) {
