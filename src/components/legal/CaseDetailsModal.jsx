@@ -8,7 +8,7 @@ import CaseTimeline, { pendingOutcomeSessions } from './CaseTimeline.jsx';
 import { LegalIcon, STATUS_LABELS, SESSION_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, LEGAL_DEADLINE_TYPES, FINANCIAL_TYPE_LABELS, csvCell, toLocalDateTimeInput, formatLocalDateTimeInput, EMPTY_TASK_FORM, weekendNote, deadlineDueAt, defaultTaskReminder, deadlineDefaultReminder } from './caseDetailsHelpers.jsx';
 import { legalToast, legalError, legalConfirm, useFormDraft, clearDraft } from './legalFeedback.jsx';
 
-export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onClose, onRefreshList, lawyers = [], courts = [], currentUser }) {
+export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onClose, onRefreshList, lawyers = [], courts = [], currentUser, asPage = false }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [caseData, setCaseData] = useState(null);
   const [financialBreakdown, setFinancialBreakdown] = useState(null);
@@ -475,7 +475,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
   }
 
   return (
-    <div className="legal-modal-overlay" onClick={onClose}>
+    <div className={`legal-modal-overlay${asPage ? ' as-page' : ''}`} onClick={asPage ? undefined : onClose}>
       <div className="legal-modal-container" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="legal-modal-header">

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { prefetchLikelyNext, recordTransition } from './lib/pagePrefetch.js';
 import LoginPage from './pages/LoginPage.jsx';
 import InitialSetupPage from './pages/InitialSetupPage.jsx';
 import ForcePasswordChangePage from './pages/ForcePasswordChangePage.jsx';
@@ -105,6 +106,15 @@ function AppContent() {
     if (profileKey === 'law_firm') releaseBrandForSector();
     return () => { delete document.documentElement.dataset.sector; };
   }, [profileKey]);
+
+  // Learn page-to-page habits and warm the likely next pages so they open instantly.
+  const lastPageRef = useRef(null);
+  useEffect(() => {
+    if (!currentUser) return;
+    recordTransition(lastPageRef.current, activePage);
+    lastPageRef.current = activePage;
+    prefetchLikelyNext(activePage);
+  }, [activePage, currentUser]);
 
   // A pending gym intent only applies to the page it was meant for.
   useEffect(() => {

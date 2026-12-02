@@ -82,6 +82,32 @@ function getLawFirmDashboard(targetDate, nextWeekEndDate, visibleTo = null) {
       status: 'scheduled',
     }),
     financialMovements,
+    // Past sessions still marked 'scheduled': the lawyer owes the court's decision.
+    pendingOutcomeSessions: db.prepare(`
+      SELECT s.id, s.case_id, s.session_date, s.session_reason, s.court_room, s.status,
+        c.case_number, c.court_name, cust.name AS client_name
+      FROM court_sessions s
+      JOIN legal_cases c ON c.id = s.case_id
+      LEFT JOIN customers cust ON cust.id = c.client_id
+      WHERE s.status = 'scheduled' AND date(s.session_date, 'localtime') < date(?)
+      ${ownIds ? `AND s.case_id IN ${ownIds}` : ''}
+      ORDER BY s.session_date DESC
+      LIMIT 8
+    `).all(targetDate),
+    // Powers of attorney of clients with open cases that expire within 30 days (or already did).
+    expiringPoas: db.prepare(`
+      SELECT p.id, p.number, p.expires_at, cust.id AS client_id, cust.name AS client_name,
+        CAST(julianday(date(p.expires_at)) - julianday(date(?)) AS INTEGER) AS days_remaining,
+        (SELECT c.id FROM legal_cases c WHERE c.client_id = p.customer_id AND c.status != 'closed'
+          ${ownIds ? `AND c.id IN ${ownIds}` : ''} ORDER BY c.id DESC LIMIT 1) AS case_id
+      FROM customer_power_of_attorneys p
+      JOIN customers cust ON cust.id = p.customer_id
+      WHERE p.expires_at IS NOT NULL AND p.expires_at != ''
+        AND date(p.expires_at) <= date(?, '+30 days')
+        AND case_id IS NOT NULL
+      ORDER BY p.expires_at ASC
+      LIMIT 8
+    `).all(targetDate, targetDate),
     criticalDeadlines: getUpcomingDeadlines(targetDate, 8),
     // Open work due by this day (overdue included) plus what was already ticked off for it.
     todayTasks: db.prepare(`

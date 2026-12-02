@@ -317,7 +317,7 @@ function registerCasesHandlers() {
       await receiptWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
       return await new Promise((resolve, reject) => {
         receiptWindow.webContents.print(
-          { silent: false, printBackground: true },
+          { silent: false, printBackground: true, pageSize: 'A4' },
           (success, failureReason) => {
             if (!success && failureReason && failureReason !== 'cancelled') {
               reject(new Error(`تعذرت طباعة الإيصال: ${failureReason}`));
@@ -344,7 +344,7 @@ function registerCasesHandlers() {
     try {
       await invoiceWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
       return await new Promise((resolve, reject) => {
-        invoiceWindow.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
+        invoiceWindow.webContents.print({ silent: false, printBackground: true, pageSize: 'A4' },(success, failureReason) => {
           if (!success && failureReason && failureReason !== 'cancelled') reject(new Error(`تعذرت طباعة الفاتورة: ${failureReason}`));
           else resolve({ printed: success });
         });

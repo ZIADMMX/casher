@@ -186,6 +186,8 @@ export default function LawFirmTodayPage({ onNavigate }) {
     .filter((session) => String(session.session_date).slice(0, 10) !== selectedDate);
   const movements = dashboard?.financialMovements || [];
   const deadlines = dashboard?.criticalDeadlines || [];
+  const pendingOutcomes = dashboard?.pendingOutcomeSessions || [];
+  const expiringPoas = dashboard?.expiringPoas || [];
   const tasks = dashboard?.todayTasks || [];
   const openTasks = tasks.filter((task) => task.status !== 'completed').length;
 
@@ -285,7 +287,7 @@ export default function LawFirmTodayPage({ onNavigate }) {
       />
 
       {Number(stats.overdue_sessions) > 0 && (
-        <button type="button" className="lt-overdue" onClick={() => onNavigate('cases')}>
+        <button type="button" className="lt-overdue" onClick={() => (pendingOutcomes[0] ? setOutcomeSession(pendingOutcomes[0]) : onNavigate('cases'))}>
           <LegalIcon name="alert" size={20} />
           <strong>{n(stats.overdue_sessions)} جلسات سابقة لسه بحالة «مجدولة»</strong>
           <span>سجّل قرار المحكمة فيها</span>
@@ -436,6 +438,49 @@ export default function LawFirmTodayPage({ onNavigate }) {
                 })}
               </ul>
             ) : <p className="lt-side-empty">مفيش مواعيد قانونية مفتوحة.</p>}
+          </section>
+
+          <section className="lt-panel lt-deadlines">
+            <div className="lt-panel-head lt-panel-head--compact">
+              <h2>جلسات بدون نتيجة</h2>
+              <span className="lt-count">{n(pendingOutcomes.length)}</span>
+            </div>
+            {pendingOutcomes.length ? (
+              <ul>
+                {pendingOutcomes.map((session) => (
+                  <li key={session.id} className="lt-deadline lt-deadline--warning">
+                    <button type="button" onClick={() => setOutcomeSession(session)}>
+                      <span className="lt-deadline-title">قضية {session.case_number} · {toDate(session.session_date).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}</span>
+                      <span className="lt-pill lt-pill--warning">سجّل النتيجة</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="lt-side-empty">كل الجلسات السابقة ليها نتيجة.</p>}
+          </section>
+
+          <section className="lt-panel lt-deadlines">
+            <div className="lt-panel-head lt-panel-head--compact">
+              <h2>توكيلات تنتهي قريباً</h2>
+              <span className="lt-count">{n(expiringPoas.length)}</span>
+            </div>
+            {expiringPoas.length ? (
+              <ul>
+                {expiringPoas.map((poa) => {
+                  const days = Number(poa.days_remaining);
+                  return (
+                    <li key={poa.id} className={`lt-deadline lt-deadline--${days <= 7 ? 'danger' : 'warning'}`}>
+                      <button type="button" onClick={() => openCase(poa.case_id)}>
+                        <span className="lt-deadline-title">توكيل {poa.number} — {poa.client_name}</span>
+                        <span className={`lt-pill lt-pill--${days <= 7 ? 'danger' : 'warning'}`}>
+                          {days < 0 ? `انتهى من ${n(-days)} يوم` : remainingLabel(days)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="lt-side-empty">مفيش توكيلات قربت تنتهي.</p>}
           </section>
         </aside>
       </div>

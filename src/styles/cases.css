@@ -216,6 +216,23 @@
   direction: rtl;
 }
 
+/* صفحة القضية الكاملة: نفس المكوّن بدون الطبقة العائمة */
+.legal-modal-overlay.as-page {
+  position: static;
+  inset: auto;
+  background: none;
+  backdrop-filter: none;
+  display: block;
+  padding: 0;
+  z-index: auto;
+}
+.legal-modal-overlay.as-page .legal-modal-container {
+  max-width: none;
+  max-height: none;
+  min-height: calc(100vh - 120px);
+  animation: none;
+}
+
 .legal-modal-container {
   background: #ffffff;
   border-radius: 16px;

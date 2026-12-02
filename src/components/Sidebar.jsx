@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { prefetchPage } from '../lib/pagePrefetch.js';
 import { useSettings } from '../contexts/SettingsContext.jsx';
 import { useBusinessProfile } from '../contexts/BusinessProfileContext.jsx';
 import NotificationBell from './NotificationBell.jsx';
@@ -664,6 +665,7 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
                             type="button"
                             className={`sidebar-submenu-btn ${activePage === child.key ? 'active' : ''}`}
                             onClick={() => child.available && onNavigate(child.key)}
+                            onMouseEnter={() => child.available && prefetchPage(child.key)}
                             disabled={!child.available}
                             title={child.available ? undefined : 'هذا القسم غير متاح بعد'}
                             aria-current={activePage === child.key ? 'page' : undefined}
@@ -687,6 +689,8 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
                   type="button"
                   className={`sidebar-nav-btn ${isActive ? 'active' : ''}`}
                   onClick={() => onNavigate(link.key)}
+                  onMouseEnter={() => prefetchPage(link.key)}
+                  onFocus={() => prefetchPage(link.key)}
                   aria-current={isActive ? 'page' : undefined}
                   title={isCollapsed ? label : undefined}
                   aria-label={isCollapsed ? label : undefined}

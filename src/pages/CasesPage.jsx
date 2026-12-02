@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import '../styles/cases.css';
 import CaseDetailsModal from '../components/legal/CaseDetailsModal.jsx';
 import DailyDocketModal from '../components/legal/DailyDocketModal.jsx';
+import LegalCourtCalendar from '../components/legal/LegalCourtCalendar.jsx';
 import LegalHero from '../components/legal/LegalHero.jsx';
 import CaseFormModal from '../components/legal/CaseFormModal.jsx';
 import LegalDeadlineCountdownBadge from '../components/legal/LegalDeadlineCountdownBadge.jsx';
@@ -124,6 +125,7 @@ export default function CasesPage({
   const [selectedCaseId, setSelectedCaseId] = useState(null);
   const [selectedCaseTab, setSelectedCaseTab] = useState('timeline');
   const [showDocketModal, setShowDocketModal] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingCaseId, setEditingCaseId] = useState(null);
   const [caseFormError, setCaseFormError] = useState('');
@@ -346,10 +348,43 @@ export default function CasesPage({
     legalToast(`تم تصدير ${sortedCases.length} قضية`, 'success');
   }
 
+  // الصفحة الكاملة بتاخد مدخل في history عشان back/forward يشتغلوا.
+  useEffect(() => {
+    const onPop = (e) => {
+      const s = e.state;
+      if (s && s.fxCase) { setSelectedCaseTab(s.tab || 'timeline'); setSelectedCaseId(s.fxCase); }
+      else setSelectedCaseId(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const closeCase = () => {
+    if (window.history.state && window.history.state.fxCase) window.history.back();
+    else setSelectedCaseId(null);
+  };
   const openCase = (id, tab) => {
+    window.history.pushState({ fxCase: id, tab: tab || 'timeline' }, '');
     setSelectedCaseTab(tab || 'timeline');
     setSelectedCaseId(id);
   };
+
+  if (selectedCaseId) {
+    return (
+      <div className="cases-page-container legal-cases-page">
+        <CaseDetailsModal
+          asPage
+          key={`${selectedCaseId}-${selectedCaseTab}`}
+          caseId={selectedCaseId}
+          initialTab={selectedCaseTab}
+          onClose={closeCase}
+          onRefreshList={loadData}
+          lawyers={lawyers}
+          courts={courts}
+          currentUser={currentUser}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="cases-page-container legal-cases-page">
@@ -360,6 +395,9 @@ export default function CasesPage({
         onSelect={(key) => onNavigate?.('appointments', { tab: key })}
         actions={(
           <>
+            <button type="button" className="legal-hero-button" onClick={() => setShowCalendar((v) => !v)} aria-pressed={showCalendar}>
+              <LegalIcon name="calendar" size={17} /> {showCalendar ? 'إخفاء التقويم' : 'تقويم الجلسات'}
+            </button>
             <button type="button" className="legal-hero-button" onClick={() => setShowDocketModal(true)}>
               <LegalIcon name="docket" size={17} /> رول جلسات اليوم
             </button>
@@ -404,6 +442,10 @@ export default function CasesPage({
           </span>
         </div>
       </div>
+
+      {showCalendar && (
+        <LegalCourtCalendar onOpenCase={(id) => openCase(id, 'sessions')} onChanged={loadData} />
+      )}
 
       <section className="legal-cases-panel">
         <div className="legal-cases-panel-head">
@@ -606,20 +648,6 @@ export default function CasesPage({
           error={caseFormError}
           onSubmit={handleCreateCase}
           onClose={closeCaseForm}
-        />
-      )}
-
-      {/* MODAL 2: Full Case Details & Tabs Modal */}
-      {selectedCaseId && (
-        <CaseDetailsModal
-          key={`${selectedCaseId}-${selectedCaseTab}`}
-          caseId={selectedCaseId}
-          initialTab={selectedCaseTab}
-          onClose={() => setSelectedCaseId(null)}
-          onRefreshList={loadData}
-          lawyers={lawyers}
-          courts={courts}
-          currentUser={currentUser}
         />
       )}
 

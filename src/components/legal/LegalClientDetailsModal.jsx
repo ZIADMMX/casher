@@ -4,6 +4,7 @@ import LegalIcon from './LegalIcon.jsx';
 import LegalModalShell from './LegalModalShell.jsx';
 import '../../styles/legalClientDetails.css';
 import { legalConfirm } from './legalFeedback.jsx';
+import { openWhatsapp } from '../../utils/whatsapp.js';
 
 const EMPTY_POWER = { number: '', issued_at: '', scope: '', expires_at: '', notes: '' };
 
@@ -78,6 +79,7 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
   const [savingContact, setSavingContact] = useState(false);
   const [editingProfile, setEditingProfile] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [idShown, setIdShown] = useState(false);
 
   const loadDetails = useCallback(async () => {
     setLoading(true);
@@ -130,6 +132,41 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
     } catch {
       setError(`رقم الموكل: ${customer.phone}`);
     }
+  }
+
+  // الإظهار بيتسجّل في سجل تواصل الموكل (مين ومتى) قبل ما الرقم يتعرض.
+  async function revealId() {
+    if (!(await legalConfirm({ title: 'إظهار الرقم القومي', message: 'هيتسجّل في ملف الموكل إنك أظهرت الرقم القومي. متابعة؟', confirmLabel: 'إظهار' }))) return;
+    try {
+      await legalApi.addLegalClientInteraction({ customer_id: customer.id, type: 'note', subject: 'تم إظهار الرقم القومي', details: null, follow_up_date: null });
+      setIdShown(true);
+      setContacts((await legalApi.getLegalClientInteractions(customer.id)) || []);
+    } catch (revealError) {
+      setError(revealError instanceof Error ? revealError.message : 'تعذر تسجيل إظهار الرقم القومي');
+    }
+  }
+
+  // كشف الحساب بيتطبع من iframe مخفي؛ نافذة الطباعة فيها "حفظ كـ PDF".
+  function printStatement() {
+    const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const rows = cases.map((c) => {
+      const contract = Number(c.contract_amount) || 0;
+      const paid = Number(c.paid_amount) || 0;
+      return `<tr><td>${esc(c.case_number)}</td><td>${esc(c.subject)}</td><td>${money(contract)}</td><td>${money(paid)}</td><td>${money(Math.max(0, contract - paid))}</td></tr>`;
+    }).join('');
+    const html = `<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8"><title>كشف حساب</title>
+      <style>body{font-family:Tahoma,Arial,sans-serif;padding:24px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #999;padding:6px 8px;text-align:right}</style>
+      <h2>كشف حساب الموكل: ${esc(customer.name)}</h2><p>${esc(fileCode)} · ${formatDate(new Date().toISOString())}</p>
+      <table><thead><tr><th>القضية</th><th>الموضوع</th><th>المتفق عليه</th><th>المحصّل</th><th>المتبقي</th></tr></thead><tbody>${rows}
+      <tr><th colspan="2">الإجمالي</th><th>${money(summary.contract)}</th><th>${money(summary.paid)}</th><th>${money(Math.max(0, summary.contract - summary.paid))}</th></tr></tbody></table>`;
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
+    frame.srcdoc = html;
+    frame.onload = () => {
+      frame.contentWindow.print();
+      setTimeout(() => frame.remove(), 60000);
+    };
+    document.body.appendChild(frame);
   }
 
   function startPowerEdit(power) {
@@ -278,6 +315,8 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
               <button type="button" className="legal-btn" onClick={copyPhone} disabled={!customer.phone} title={customer.phone ? `نسخ ${customer.phone}` : 'لا يوجد رقم'}>
                 <LegalIcon name={copied ? 'check' : 'phone'} size={17} /> {copied ? 'تم نسخ الرقم' : 'اتصال'}
               </button>
+              <button type="button" className="legal-btn" onClick={() => openWhatsapp(customer.phone)} disabled={!customer.phone}>واتساب</button>
+              <button type="button" className="legal-btn" onClick={printStatement} disabled={loading}>كشف حساب PDF</button>
               <button type="button" className="legal-btn" onClick={toggleArchive} disabled={archiving}>
                 {isArchived ? 'استرجاع من الأرشيف' : 'أرشفة'}
               </button>
@@ -313,7 +352,8 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
               <div className="legal-slide" key={activeTab}>
                 {activeTab === 'overview' && (
                   <div className="lcd-overview">
-                    <div className="lcd-stats legal-rise">
+                    <div className="lcd-stats legal-rise" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+                      <article><span>آخر تواصل</span><strong>{contacts[0] ? relativeTime(contacts[0].created_at) : 'لا يوجد'}</strong></article>
                       <article><span>قضايا نشطة</span><strong>{n(summary.activeCases)}</strong></article>
                       <article><span>جلسات قادمة</span><strong>{n(summary.upcoming)}</strong></article>
                       <article><span>متبقي أتعاب</span><strong className="is-accent">{n(summary.remaining)}</strong></article>
@@ -392,7 +432,10 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
                         ) : (
                           <dl className="lcd-facts">
                             <div><dt>{isCompany ? 'اسم الشركة' : 'الاسم الرباعي'}</dt><dd>{customer.name}</dd></div>
-                            <div><dt>الرقم القومي</dt><dd dir="ltr">{profile.national_id || 'غير مسجل'}</dd></div>
+                            <div><dt>الرقم القومي</dt><dd dir="ltr">
+                              {!profile.national_id ? 'غير مسجل' : idShown ? profile.national_id : `••••${String(profile.national_id).slice(-4)}`}
+                              {profile.national_id && !idShown && <button type="button" className="lcd-link" onClick={revealId}> إظهار</button>}
+                            </dd></div>
                             <div><dt>الهاتف الأساسي{profile.whatsapp_same ? ' / واتساب' : ''}</dt><dd dir="ltr">{customer.phone || 'غير مسجل'}</dd></div>
                             {profile.alt_phone && <div><dt>رقم بديل</dt><dd dir="ltr">{profile.alt_phone}</dd></div>}
                             <div><dt>البريد الإلكتروني</dt><dd dir="ltr">{customer.email || 'غير مسجل'}</dd></div>

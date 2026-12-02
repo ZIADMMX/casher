@@ -36,6 +36,8 @@ function getReceiptHtml(financialId) {
         <title>إيصال ${escapeHtml(receipt.receipt_number || receipt.id)}</title>
         <style>
           * { box-sizing: border-box; }
+          @page { size: A4; margin: 14mm 12mm; }
+          @media print { body { padding: 0; } main { border: 0; max-width: none; padding: 0; } }
           body { margin: 0; padding: 36px; color: #24231f; font: 16px "Segoe UI", Tahoma, sans-serif; }
           main { max-width: 720px; margin: auto; border: 1px solid #d8d2c4; border-radius: 12px; padding: 30px; }
           header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #b79443; padding-bottom: 18px; }
@@ -91,6 +93,8 @@ function getFeeInvoiceHtml(invoiceId) {
         <title>فاتورة أتعاب ${escapeHtml(invoice.invoice_number)}</title>
         <style>
           * { box-sizing: border-box; }
+          @page { size: A4; margin: 14mm 12mm; }
+          @media print { body { padding: 0; } main { border: 0; max-width: none; padding: 0; } }
           body { margin: 0; padding: 36px; color: #24231f; font: 15px "Segoe UI", Tahoma, sans-serif; }
           main { max-width: 760px; margin: auto; border: 1px solid #d8d2c4; border-radius: 12px; padding: 30px; }
           header { display: flex; justify-content: space-between; border-bottom: 2px solid #b79443; padding-bottom: 16px; }
