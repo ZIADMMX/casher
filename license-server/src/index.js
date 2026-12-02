@@ -374,6 +374,57 @@ async function customerSyncOwner(request, env, device) {
 
 // POST /api/license/activate  Authorization: Bearer <licence>  body { device }
 // The desktop calls it before saving a key, so a key already used elsewhere never activates a second copy.
+// The recovery code of a law firm's sealed files is only HALF of its key: code XOR share = key. The share lives here.
+// So a backup opens on another PC only if this server hands the share over, and it does that once, to one device,
+// after the vendor released the key (a lost PC is confirmed with the owner, then released).
+//   PUT  /api/legal-key/<keyId>         { device, share }  the PC that made the key registers it (first one holds it)
+//   POST /api/legal-key/<keyId>/redeem  { device }         the holder gets its share back; a new PC gets it only once released
+//   POST /api/admin/legal-key/<keyId>/release              vendor only: Authorization: Bearer <ADMIN_TOKEN>
+const LEGAL_KEY_ID = /^[0-9a-f]{16}$/;
+const LEGAL_SHARE = /^[0-9a-f]{64}$/;
+
+async function legalKeyRoutes(request, env, url, now) {
+  const release = url.pathname.match(/^\/api\/admin\/legal-key\/([0-9a-f]{16})\/release$/);
+  if (release && request.method === 'POST') {
+    const sent = await sha256Hex(request.headers.get('Authorization') || '');
+    if (!env.ADMIN_TOKEN || sent !== await sha256Hex(`Bearer ${env.ADMIN_TOKEN}`)) return json({ error: 'forbidden' }, 403);
+    const res = await env.DB.prepare('UPDATE legal_keys SET released = 1 WHERE key_id = ?').bind(release[1]).run();
+    return res?.meta?.changes === 1 ? json({ ok: true }) : json({ error: 'not found' }, 404);
+  }
+
+  const m = url.pathname.match(/^\/api\/legal-key\/([^/]+)(\/redeem)?$/);
+  if (!m || !((m[2] && request.method === 'POST') || (!m[2] && request.method === 'PUT'))) return null;
+  if (!LEGAL_KEY_ID.test(m[1])) return json({ error: 'bad key id' }, 400);
+  let body;
+  try {
+    body = JSON.parse(await request.text());
+  } catch {
+    return json({ error: 'bad json' }, 400);
+  }
+  if (!DEVICE_PATTERN.test(String(body?.device))) return json({ error: 'device is required' }, 400);
+  const known = await env.DB.prepare('SELECT first_seen FROM devices WHERE device_id = ?').bind(body.device).first();
+  if (!known) return json({ error: 'unknown device' }, 403);
+
+  if (!m[2]) {
+    if (!LEGAL_SHARE.test(String(body.share))) return json({ error: 'share is required' }, 400);
+    await env.DB.prepare('INSERT OR IGNORE INTO legal_keys (key_id, share, device_id, registered_at, released) VALUES (?, ?, ?, ?, 0)')
+      .bind(m[1], body.share, body.device, now).run();
+    const row = await env.DB.prepare('SELECT share, device_id FROM legal_keys WHERE key_id = ?').bind(m[1]).first();
+    if (row.device_id !== body.device) return json({ error: 'already_registered' }, 409);
+    return json({ ok: true, share: row.share }); // the server's copy wins, so a re-registering PC ends up with the same share
+  }
+
+  const row = await env.DB.prepare('SELECT share, device_id, released FROM legal_keys WHERE key_id = ?').bind(m[1]).first();
+  if (!row) return json({ error: 'not found' }, 404);
+  if (row.device_id === body.device) return json({ ok: true, share: row.share });
+  if (!row.released) return json({ error: 'not_released' }, 403);
+  // Once: the first new PC takes the key over and the release is spent, so a second PC is refused.
+  const took = await env.DB.prepare('UPDATE legal_keys SET device_id = ?, released = 0, redeemed_at = ? WHERE key_id = ? AND released = 1')
+    .bind(body.device, now, m[1]).run();
+  if (took?.meta?.changes !== 1) return json({ error: 'not_released' }, 403);
+  return json({ ok: true, share: row.share });
+}
+
 async function activateRoute(request, env, url, now) {
   if (url.pathname !== '/api/license/activate') return null;
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -693,6 +744,8 @@ export async function handle(request, env, now = Date.now()) {
   if (tracked) return tracked;
   const inbox = await inboxRoutes(request, env, url, now);
   if (inbox) return inbox;
+  const legalKey = await legalKeyRoutes(request, env, url, now);
+  if (legalKey) return legalKey;
   const activation = await activateRoute(request, env, url, now);
   if (activation) return activation;
   const customers = await customerSyncRoutes(request, env, url, now);

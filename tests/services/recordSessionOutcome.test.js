@@ -1,3 +1,5 @@
+const originalUserDataDir = process.env.FOX_USER_DATA_DIR;
+process.env.FOX_USER_DATA_DIR = ':memory:';
 jest.mock('../../electron/database/db', () => {
   const Database = require('better-sqlite3');
   const db = new Database(':memory:');
@@ -13,9 +15,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { db } = require('../../electron/database/db');
 const casesService = require('../../electron/services/cases.service');
+const { ensureLegalPractice } = require('../../electron/database/migrations/legalPractice');
+if (originalUserDataDir === undefined) delete process.env.FOX_USER_DATA_DIR;
+else process.env.FOX_USER_DATA_DIR = originalUserDataDir;
 
 function seedSession() {
   db.exec(`
+    DELETE FROM client_trust_transactions;
     DELETE FROM case_financials;
     DELETE FROM legal_case_tasks;
     DELETE FROM legal_client_interactions;
@@ -33,11 +39,13 @@ function seedSession() {
 describe('recordSessionOutcome', () => {
   beforeAll(() => {
     db.exec(fs.readFileSync(path.join(__dirname, '../../electron/database/schema.sql'), 'utf8'));
+    ensureLegalPractice(db);
   });
   beforeEach(seedSession);
   afterAll(() => db.close());
 
   test('postponing schedules the next hearing, the prep task and the expenses in one go', () => {
+    casesService.createFinancial({ case_id: 1, type: 'retainer_deposit', amount: 1000 }); // the expert fee is paid from client money
     const result = casesService.recordSessionOutcome(1, {
       outcome: 'postponed',
       next_session_date: '2026-12-06T09:30:00',
@@ -64,7 +72,7 @@ describe('recordSessionOutcome', () => {
     expect(task.due_at.slice(0, 10)).toBe('2026-12-04');
     expect(task.session_id).toBe(result.nextSession.id);
 
-    const expenses = db.prepare('SELECT * FROM case_financials').all();
+    const expenses = db.prepare("SELECT * FROM case_financials WHERE type != 'retainer_deposit'").all();
     expect(expenses).toHaveLength(1);
     expect(expenses[0].amount).toBe(500);
     expect(expenses[0].paid_by_client).toBe(1);

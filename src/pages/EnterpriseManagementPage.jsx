@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessProfile } from '../contexts/BusinessProfileContext.jsx';
-import WorkflowsPage from './WorkflowsPage.jsx';
 import ALL_PERMISSIONS_BY_MODULE from '../../shared/permissions.json';
 
 import PageTutorial from '../components/PageTutorial.jsx';
@@ -8,7 +7,7 @@ import * as enterpriseApi from '../api/enterprise.js';
 
 function EnterpriseManagementPage({ onNavigate }) {
   const { refreshConfiguration } = useBusinessProfile();
-  const [activeTab, setActiveTab] = useState('modules'); // 'modules', 'profiles', 'attributes', 'workflows', 'automations', 'roles'
+  const [activeTab, setActiveTab] = useState('modules'); // 'modules', 'profiles', 'attributes', 'automations', 'roles'
   const [modules, setModules] = useState([]);
   const [profiles, setProfiles] = useState([]);
   const [activeProfile, setActiveProfile] = useState(null);
@@ -290,12 +289,6 @@ function EnterpriseManagementPage({ onNavigate }) {
           🏷️ الصفات الديناميكية (Attributes)
         </button>
         <button 
-          className={`secondary-btn ${activeTab === 'workflows' ? 'active-tab-btn' : ''}`}
-          onClick={() => setActiveTab('workflows')}
-        >
-          🔄 سير العمل والحالات (Workflows)
-        </button>
-        <button 
           className={`secondary-btn ${activeTab === 'automations' ? 'active-tab-btn' : ''}`}
           onClick={() => setActiveTab('automations')}
         >
@@ -486,11 +479,6 @@ function EnterpriseManagementPage({ onNavigate }) {
                 </table>
               </div>
             </div>
-          )}
-
-          {/* TAB 4: WORKFLOWS */}
-          {activeTab === 'workflows' && (
-            <WorkflowsPage />
           )}
 
           {/* TAB 5: AUTOMATIONS */}

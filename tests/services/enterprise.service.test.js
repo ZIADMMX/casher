@@ -12,13 +12,6 @@ const {
   createAttributeDefinition,
   saveVariantAttributeValues,
   getVariantAttributeValues,
-  getWorkflows,
-  createWorkflow,
-  deleteWorkflow,
-  addWorkflowStatus,
-  saveWorkflowTransitions,
-  createWorkflowTicket,
-  updateTicketStatus,
   getAutomationRules,
   createAutomationRule,
   seedEnterpriseDefaults,
@@ -86,139 +79,6 @@ describe('Enterprise Framework Service Unit Tests', () => {
     const updated = setModuleEnabled('commissions', false);
     expect(Array.isArray(updated)).toBe(true);
     setModuleEnabled('commissions', true);
-  });
-
-  test('smoke: creates a workflow', () => {
-    const workflow = createWorkflow({
-      name: 'Smoke workflow creation',
-      entity_type: 'custom',
-      description: 'Workflow smoke test',
-    });
-
-    try {
-      expect(workflow.id).toBeDefined();
-      expect(getWorkflows().some((item) => item.id === workflow.id)).toBe(true);
-    } finally {
-      deleteWorkflow(workflow.id);
-    }
-  });
-
-  test('smoke: adds and reads three workflow statuses', () => {
-    const workflow = createWorkflow({ name: 'Smoke status setup', entity_type: 'custom' });
-    const statusKeys = ['received', 'processing', 'completed'];
-
-    try {
-      statusKeys.forEach((statusKey, index) => {
-        addWorkflowStatus(workflow.id, {
-          status_key: statusKey,
-          status_label: `Status ${index + 1}`,
-          step_order: index + 1,
-          is_initial: index === 0,
-          is_final: index === statusKeys.length - 1,
-        });
-      });
-
-      const savedWorkflow = getWorkflows().find((item) => item.id === workflow.id);
-      expect(savedWorkflow.statuses.map((status) => status.status_key)).toEqual(statusKeys);
-    } finally {
-      deleteWorkflow(workflow.id);
-    }
-  });
-
-  test('smoke: creates a ticket and moves it through workflow stages', () => {
-    const workflow = createWorkflow({ name: 'Smoke ticket lifecycle', entity_type: 'custom' });
-
-    try {
-      ['received', 'processing', 'completed'].forEach((statusKey, index) => {
-        addWorkflowStatus(workflow.id, {
-          status_key: statusKey,
-          status_label: statusKey,
-          step_order: index + 1,
-          is_initial: index === 0,
-          is_final: index === 2,
-        });
-      });
-      saveWorkflowTransitions(workflow.id, [
-        { from_status_key: 'received', to_status_key: 'processing', allowed_roles_json: ['manager'] },
-        { from_status_key: 'processing', to_status_key: 'completed', allowed_roles_json: ['manager'] },
-      ]);
-
-      const ticket = createWorkflowTicket({
-        workflow_id: workflow.id,
-        entity_type: 'custom',
-        title: 'Smoke ticket',
-        current_status_key: 'received',
-      });
-
-      expect(updateTicketStatus(ticket.id, workflow.id, 'processing', 'manager').current_status_key)
-        .toBe('processing');
-      expect(updateTicketStatus(ticket.id, workflow.id, 'completed', 'manager').current_status_key)
-        .toBe('completed');
-    } finally {
-      deleteWorkflow(workflow.id);
-    }
-  });
-
-  test('ticket moves require a valid configured transition and an allowed role', () => {
-    const workflow = createWorkflow({ name: 'Ticket move validation test', entity_type: 'custom' });
-    let ticket;
-
-    try {
-      addWorkflowStatus(workflow.id, { status_key: 'queued', status_label: 'Queued', is_initial: 1 });
-      addWorkflowStatus(workflow.id, { status_key: 'approved', status_label: 'Approved' });
-      addWorkflowStatus(workflow.id, { status_key: 'rejected', status_label: 'Rejected' });
-      saveWorkflowTransitions(workflow.id, [{
-        from_status_key: 'queued',
-        to_status_key: 'approved',
-        allowed_roles_json: ['manager'],
-      }]);
-      ticket = createWorkflowTicket({
-        workflow_id: workflow.id,
-        entity_type: 'custom',
-        title: 'Ticket move test',
-        current_status_key: 'queued',
-      });
-
-      expect(() => updateTicketStatus(ticket.id, workflow.id, 'approved', 'cashier'))
-        .toThrow('غير مصرح له');
-      expect(() => updateTicketStatus(ticket.id, workflow.id, 'missing', 'manager'))
-        .toThrow('غير موجودة');
-      expect(() => updateTicketStatus(ticket.id, workflow.id, 'rejected', 'manager'))
-        .toThrow('لا توجد صلاحية انتقال');
-
-      expect(updateTicketStatus(ticket.id, workflow.id, 'approved', 'manager').current_status_key)
-        .toBe('approved');
-    } finally {
-      deleteWorkflow(workflow.id);
-    }
-  });
-
-  test('workflow transitions reject unknown statuses, self moves, and duplicate edges', () => {
-    const workflow = createWorkflow({ name: 'Transition validation test', entity_type: 'custom' });
-
-    try {
-      addWorkflowStatus(workflow.id, { status_key: 'open', status_label: 'Open' });
-      addWorkflowStatus(workflow.id, { status_key: 'closed', status_label: 'Closed' });
-
-      expect(() => saveWorkflowTransitions(workflow.id, [{
-        from_status_key: 'missing',
-        to_status_key: 'closed',
-        allowed_roles_json: ['manager'],
-      }])).toThrow('غير موجودة');
-
-      expect(() => saveWorkflowTransitions(workflow.id, [{
-        from_status_key: 'open',
-        to_status_key: 'open',
-        allowed_roles_json: ['manager'],
-      }])).toThrow('نفسها');
-
-      expect(() => saveWorkflowTransitions(workflow.id, [
-        { from_status_key: 'open', to_status_key: 'closed', allowed_roles_json: ['manager'] },
-        { from_status_key: 'open', to_status_key: 'closed', allowed_roles_json: ['admin'] },
-      ])).toThrow('تكرار');
-    } finally {
-      deleteWorkflow(workflow.id);
-    }
   });
 
   test('getBusinessProfiles and getActiveBusinessProfile return profiles', () => {
@@ -377,11 +237,6 @@ describe('Enterprise Framework Service Unit Tests', () => {
       if (productId) db.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run(productId);
       setActiveBusinessProfile('retail');
     }
-  });
-
-  test('getWorkflows returns definitions', () => {
-    const workflows = getWorkflows();
-    expect(Array.isArray(workflows)).toBe(true);
   });
 
   test('getAutomationRules and createAutomationRule register rules', () => {

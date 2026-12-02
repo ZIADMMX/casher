@@ -369,8 +369,33 @@
       },
       {
         "title": "تقارير CRM",
-        "pattern": "CRMReportsPage|getAllCRMOpportunities",
+        "pattern": "getCrmReport|crmReports|CRMReportsPage",
+        "weight": 2
+      },
+      {
+        "title": "عروض الأسعار وتحويلها لفاتورة",
+        "pattern": "crm_quotes|crmQuotes|CRMQuoteModal",
+        "weight": 3
+      },
+      {
+        "title": "دمج المكررين",
+        "pattern": "crmMerge|findCRMDuplicates",
+        "weight": 2
+      },
+      {
+        "title": "تقويم المتابعات",
+        "pattern": "crmCalendar|getCRMCalendar",
+        "weight": 2
+      },
+      {
+        "title": "استيراد الـ leads من غير تكرار",
+        "pattern": "importLeads",
         "weight": 1
+      },
+      {
+        "title": "التوقع المرجّح",
+        "pattern": "weighted_value|weightedValue|forecast_value",
+        "weight": 2
       }
     ]
   }

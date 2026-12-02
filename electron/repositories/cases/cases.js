@@ -6,6 +6,12 @@ const { getTasksByCaseId } = require('./tasks');
 const { getDocumentsByCaseId } = require('./documents');
 const { getFinancialsByCaseId } = require('./financials');
 const { getTimeLogsByCaseId } = require('./timeLogs');
+const { sealField, openFields } = require('../../security/fieldCrypto');
+const { matchCases } = require('./practice');
+
+// Sealed in the table, plain in what the repository returns.
+const SECRET_COLUMNS = ['power_of_attorney_num', 'notes'];
+const openCase = (row) => openFields(row, SECRET_COLUMNS);
 
 function getCaseLawyers() {
   return db.prepare(`
@@ -20,19 +26,18 @@ function getCaseLawyers() {
 const NEXT_SESSION_WHERE = `s.case_id = c.id AND s.status = 'scheduled'
         AND datetime(s.session_date) >= datetime('now', 'localtime')`;
 
-function caseFilterSql({ search, status, case_type, lawyer_id, client_id } = {}, { withStatus = true } = {}) {
+/** SQL for "the cases this user may see" ({ userId, open } from caseAccess.visibility), on the alias `c`. Ids are coerced to integers. */
+function visibleSql(visibleTo, alias = 'c') {
+  return `(${alias}.assigned_lawyer_id = ${Math.trunc(Number(visibleTo.userId))}${visibleTo.open ? ` OR ${alias}.is_confidential = 0` : ''})`;
+}
+
+function caseFilterSql({ search, status, case_type, lawyer_id, client_id, visible_to } = {}, { withStatus = true } = {}) {
   let sql = '';
   const params = [];
   if (search) {
-    sql += ` AND (
-      c.case_number LIKE ? OR
-      c.court_name LIKE ? OR
-      c.subject LIKE ? OR
-      c.opponent_name LIKE ? OR
-      cust.name LIKE ?
-    )`;
-    const s = `%${search}%`;
-    params.push(s, s, s, s, s);
+    // Full search: parties, notes, sessions, tasks, documents, money lines and client calls, with Arabic spellings folded.
+    const ids = [...matchCases(search, visible_to).keys()].map(Number);
+    sql += ids.length ? ` AND c.id IN (${ids.join(',')})` : ' AND 0';
   }
   if (withStatus && status && status !== 'all') {
     sql += ' AND c.status = ?';
@@ -50,6 +55,7 @@ function caseFilterSql({ search, status, case_type, lawyer_id, client_id } = {},
     sql += ' AND c.client_id = ?';
     params.push(client_id);
   }
+  if (visible_to) sql += ` AND ${visibleSql(visible_to)}`;
   return { sql, params };
 }
 
@@ -75,7 +81,7 @@ function getAllCases(filters = {}) {
     LEFT JOIN users u ON c.assigned_lawyer_id = u.id
     WHERE 1=1 ${where.sql}
     ORDER BY c.updated_at DESC LIMIT ? OFFSET ?
-  `).all(...where.params, limit, offset);
+  `).all(...where.params, limit, offset).map(openCase);
 }
 
 /** Case count per status for the same search/type filters as the list (the status filter itself is ignored). */
@@ -110,11 +116,11 @@ function getCasesByClientId(clientId) {
     LEFT JOIN users u ON u.id = c.assigned_lawyer_id
     WHERE c.client_id = ?
     ORDER BY c.updated_at DESC, c.id DESC
-  `).all(clientId);
+  `).all(clientId).map(openCase);
 }
 
 function getCaseById(id) {
-  const c = db.prepare(`
+  const c = openCase(db.prepare(`
     SELECT 
       c.*,
       cust.name as client_name,
@@ -125,7 +131,7 @@ function getCaseById(id) {
     LEFT JOIN customers cust ON c.client_id = cust.id
     LEFT JOIN users u ON c.assigned_lawyer_id = u.id
     WHERE c.id = ?
-  `).get(id);
+  `).get(id));
 
   if (!c) return null;
 
@@ -146,8 +152,8 @@ function createCase(data) {
         case_number, court_name, court_id, circuit_name, client_id, client_role,
         opponent_name, opponent_lawyer, subject, case_type, assigned_lawyer_id,
         billing_type, contract_amount, paid_amount, hourly_rate, power_of_attorney_num,
-        status, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, notes, is_confidential
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       data.case_number,
       data.court_name,
@@ -164,9 +170,10 @@ function createCase(data) {
       Number(data.contract_amount || 0),
       paidAmount,
       Number(data.hourly_rate || 0),
-      data.power_of_attorney_num || null,
+      sealField(data.power_of_attorney_num || null),
       data.status || 'active',
-      data.notes || null
+      sealField(data.notes || null),
+      data.is_confidential ? 1 : 0
     );
 
     if (paidAmount > 0) {
@@ -201,13 +208,14 @@ function updateCase(id, data) {
     power_of_attorney_num: 'power_of_attorney_num',
     status: 'status',
     notes: 'notes',
+    is_confidential: 'is_confidential',
   };
   const entries = Object.entries(columns).filter(([key]) => Object.hasOwn(data, key));
   if (entries.length) {
     const assignments = entries.map(([, column]) => `${column} = ?`);
     assignments.push('updated_at = CURRENT_TIMESTAMP');
     db.prepare(`UPDATE legal_cases SET ${assignments.join(', ')} WHERE id = ?`)
-      .run(...entries.map(([key]) => data[key]), id);
+      .run(...entries.map(([key]) => (SECRET_COLUMNS.includes(key) ? sealField(data[key]) : key === 'is_confidential' ? (data[key] ? 1 : 0) : data[key])), id);
   }
 
   return getCaseById(id);
@@ -221,7 +229,9 @@ function deleteCase(id) {
   `).run(id);
 }
 
-function getCasesSummaryStats() {
+function getCasesSummaryStats(visibleTo = null) {
+  const own = visibleTo ? `WHERE id IN (SELECT c.id FROM legal_cases c WHERE ${visibleSql(visibleTo)})` : '';
+  const ownSessions = visibleTo ? `AND case_id IN (SELECT c.id FROM legal_cases c WHERE ${visibleSql(visibleTo)})` : '';
   const row = db.prepare(`
     SELECT 
       COUNT(*) as total_cases,
@@ -232,7 +242,7 @@ function getCasesSummaryStats() {
       SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as closed_cases,
       COALESCE(SUM(contract_amount), 0) as total_contracts_value,
       COALESCE(SUM(paid_amount), 0) as total_paid_fees
-    FROM legal_cases
+    FROM legal_cases ${own}
   `).get();
 
   // Scheduled sessions from now until 30 days ahead, the same rule as each case's next session.
@@ -242,6 +252,7 @@ function getCasesSummaryStats() {
     WHERE status = 'scheduled'
       AND datetime(session_date) >= datetime('now', 'localtime')
       AND datetime(session_date) < datetime('now', 'localtime', '+30 days')
+      ${ownSessions}
   `).get().count;
 
   return {
@@ -251,6 +262,7 @@ function getCasesSummaryStats() {
 }
 
 module.exports = {
+  visibleSql,
   getCaseLawyers,
   getAllCases,
   getCaseStatusCounts,

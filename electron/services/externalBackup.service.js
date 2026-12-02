@@ -109,6 +109,9 @@ function copyToExternal(sourcePath, now = Date.now()) {
 
   settings().set(LAST_KEY, String(now));
   pruneOldCopies(dir);
+  // Case documents and their key id travel with the database copy, so a dead PC does not take them along.
+  const legal = require('./legalBackup.service').backupInto(dir);
+  if (legal.success === false) logError('ExternalBackupLegal', new Error(legal.message));
   return { success: true, filePath: destPath };
 }
 

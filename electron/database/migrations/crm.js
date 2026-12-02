@@ -354,7 +354,36 @@ function migrateCRMFieldsAndValues(database = db) {
   addColumn('crm_opportunities', 'lost_reason', 'TEXT');
 }
 
+/** Quotes raised from a deal; idempotent, so it runs on every start like the other ensure* steps. */
+function ensureCrmQuotes(database = db) {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS crm_quotes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      opportunity_id INTEGER NOT NULL REFERENCES crm_opportunities(id) ON DELETE CASCADE,
+      quote_number TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'sent', 'accepted', 'rejected', 'invoiced')),
+      discount REAL NOT NULL DEFAULT 0 CHECK(discount >= 0),
+      valid_until DATE,
+      notes TEXT,
+      sale_id INTEGER REFERENCES sales(id) ON DELETE SET NULL,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS crm_quote_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_id INTEGER NOT NULL REFERENCES crm_quotes(id) ON DELETE CASCADE,
+      variant_id INTEGER NOT NULL REFERENCES product_variants(id) ON DELETE RESTRICT,
+      quantity REAL NOT NULL CHECK(quantity > 0),
+      unit_price REAL NOT NULL CHECK(unit_price >= 0)
+    );
+    CREATE INDEX IF NOT EXISTS idx_crm_quotes_opportunity ON crm_quotes(opportunity_id);
+    CREATE INDEX IF NOT EXISTS idx_crm_quote_items_quote ON crm_quote_items(quote_id);
+  `);
+}
+
 module.exports = {
+  ensureCrmQuotes,
   migrateCRMTables,
   migrateAdvancedCRMTables,
   migrateCRMFieldsAndValues,

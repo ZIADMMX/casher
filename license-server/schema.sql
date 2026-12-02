@@ -124,3 +124,13 @@ CREATE TABLE IF NOT EXISTS license_claims (
   device_id TEXT NOT NULL,
   claimed_at INTEGER NOT NULL
 );
+
+-- The server half of each law firm recovery key (see legalKeyRoutes). device_id = the PC that holds it now.
+CREATE TABLE IF NOT EXISTS legal_keys (
+  key_id TEXT PRIMARY KEY,
+  share TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  registered_at INTEGER NOT NULL,
+  redeemed_at INTEGER,
+  released INTEGER NOT NULL DEFAULT 0
+);

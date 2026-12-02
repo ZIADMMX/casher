@@ -245,22 +245,32 @@ function importLeads(rows, userId) {
   if (!Array.isArray(rows)) throw new Error('قائمة العملاء المحتملين غير صحيحة');
   const valid = [];
   const errors = [];
+  let duplicates = 0;
+  // A row whose phone or email already belongs to a lead, a customer or an earlier row is skipped, not re-created.
+  const { contactKeys } = require('./crmMerge.service');
+  const merge = require('../repositories/crm/merge');
+  const seen = new Set([...merge.listRecords('lead'), ...merge.listRecords('customer')]
+    .flatMap((record) => contactKeys(record.phone, record.email)));
   rows.forEach((row, index) => {
     try {
-      valid.push(normalizeLead({
+      const lead = normalizeLead({
         name: row['الاسم'] ?? row.name,
         phone: row['رقم الهاتف'] ?? row.phone,
         email: row['البريد الإلكتروني'] ?? row.email,
         source: row['المصدر'] ?? row.source,
         notes: row['ملاحظات'] ?? row.notes,
         expected_value: row['القيمة المتوقعة'] ?? row.expected_value,
-      }, userId));
+      }, userId);
+      const keys = contactKeys(lead.phone, lead.email);
+      if (keys.some((key) => seen.has(key))) { duplicates += 1; return; }
+      keys.forEach((key) => seen.add(key));
+      valid.push(lead);
     } catch (error) {
       errors.push({ row: index + 2, message: error.message });
     }
   });
   const ids = repo.createLeads(valid, userId);
-  return { imported: ids.length, skipped: errors.length, errors };
+  return { imported: ids.length, skipped: errors.length, duplicates, errors };
 }
 
 function getLeads(filters = {}) {

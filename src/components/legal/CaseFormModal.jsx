@@ -223,6 +223,10 @@ export default function CaseFormModal({
                 <span>رقم التوكيل ومكتب التوثيق</span>
                 <input value={form.power_of_attorney_num || ''} onChange={(e) => update({ power_of_attorney_num: e.target.value })} placeholder="مثال: توكيل رسمي عام قضايا رقم 1452 ب لسنة 2026 توثيق الأهرام" />
               </label>
+              <label className="case-confidential-toggle">
+                <input type="checkbox" checked={!!form.is_confidential} onChange={(e) => update({ is_confidential: e.target.checked })} />
+                <span>🔒 قضية سرية <small>لا يراها إلا المحامي المسؤول ومن يملك صلاحية «عرض كل قضايا المكتب»</small></span>
+              </label>
               <label>
                 <span>ملاحظات داخلية</span>
                 <textarea rows="3" value={form.notes || ''} onChange={(e) => update({ notes: e.target.value })} placeholder="ملاحظات تظهر لفريق المكتب فقط..." />

@@ -541,7 +541,7 @@ function buildBarcodeLabelHtml(variant) {
         });
       } catch (err) {
         // logError runs in Node context only; inside the renderer we only have console.
-        logError('[BarcodeGeneration]', err);
+        console.error('[BarcodeGeneration]', err);
       }
       window.onload = () => window.print();
     </script>
@@ -720,6 +720,8 @@ function printHtml(html, options = {}) {
         try {
           printWindow.webContents.print({
             silent: Boolean(options.printerName),
+            // The HTML already pads itself (3mm); driver margins on top push 58mm receipts off the paper.
+            margins: { marginType: 'none' },
             ...(options.printerName ? { deviceName: options.printerName } : {}),
           }, (success, errorType) => {
             cleanup();

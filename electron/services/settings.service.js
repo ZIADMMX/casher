@@ -45,9 +45,9 @@ const SettingsService = {
     }
   },
 
-  async restoreDatabase(sourceFilePath) {
+  async restoreDatabase(sourceFilePath, options) {
     const { restoreDatabase } = require('./backup.service');
-    return restoreDatabase(sourceFilePath);
+    return options ? restoreDatabase(sourceFilePath, options) : restoreDatabase(sourceFilePath);
   }
 };
 

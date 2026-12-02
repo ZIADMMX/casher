@@ -42,7 +42,9 @@ const authService = require('../../electron/services/auth.service');
 require('../../electron/handlers/onboarding.handler').registerOnboardingHandlers();
 
 const hash = bcrypt.hashSync('secret123', 4);
-const call = (channel, windowId, ...args) => mockHandlers.get(channel)({ sender: { id: windowId } }, ...args);
+const call = (channel, windowId, ...args) => mockHandlers.get(channel)({ sender: { id: windowId, send: jest.fn() } }, ...args);
+// A refused change rejects (safeHandle rethrows); it must not reach the service.
+const refused = (promise) => promise.then(() => ({ success: true }), () => ({ success: false }));
 
 describe('Security: onboarding wizard guard', () => {
   beforeEach(() => {
@@ -68,7 +70,7 @@ describe('Security: onboarding wizard guard', () => {
     onboardingService.getOnboardingState.mockReturnValue({ is_completed: 0 });
 
     for (const channel of ['onboarding:updateState', 'onboarding:reset', 'onboarding:provision', 'onboarding:activatePreset']) {
-      const result = await call(channel, 99, {});
+      const result = await refused(call(channel, 99, {}));
       expect({ channel, success: result.success }).toEqual({ channel, success: false });
     }
     expect(onboardingService.updateOnboardingState).not.toHaveBeenCalled();
@@ -100,13 +102,13 @@ describe('Security: onboarding wizard guard', () => {
   test('a logged-in cashier cannot change setup', async () => {
     seedUsers();
     authService.login('cashier', 'secret123', 6);
-    expect((await call('onboarding:reset', 6)).success).toBe(false);
+    expect((await refused(call('onboarding:reset', 6))).success).toBe(false);
     expect(onboardingService.resetOnboarding).not.toHaveBeenCalled();
   });
 
   test('another window being logged in as admin does not authorize this one', async () => {
     seedUsers();
     authService.login('owner', 'secret123', 5);
-    expect((await call('onboarding:reset', 99)).success).toBe(false);
+    expect((await refused(call('onboarding:reset', 99))).success).toBe(false);
   });
 });

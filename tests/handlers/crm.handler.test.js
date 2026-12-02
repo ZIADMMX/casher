@@ -17,6 +17,9 @@ jest.mock('../../electron/services/crmAttachments.service', () => ({
   getAttachments: jest.fn(),
 }));
 jest.mock('../../electron/services/dailyMessages.service', () => ({}));
+jest.mock('../../electron/services/crmQuotes.service', () => ({}));
+jest.mock('../../electron/services/crmMerge.service', () => ({}));
+jest.mock('../../electron/services/crmCalendar.service', () => ({}));
 jest.mock('../../electron/repositories/crm/audit', () => ({ recordAudit: jest.fn() }));
 jest.mock('../../electron/services/crmAdvanced.service', () => ({
   getNotes: jest.fn(),

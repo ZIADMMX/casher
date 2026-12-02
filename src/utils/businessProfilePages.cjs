@@ -27,7 +27,6 @@ const PAGE_MODULES = {
   salaries: 'users',
   settings: 'settings',
   enterprise: 'enterprise',
-  workflows: 'enterprise',
   webhooks: 'settings',
   'screen-designer': 'settings',
   today: 'pos',
@@ -49,7 +48,7 @@ const SECTOR_PAGE_POLICIES = {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'batches', 'branches',
       'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
-      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
+      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise',
       'screen-designer', 'profile',
     ],
     deniedPages: ['cases', 'salon', 'appointments', 'subscriptions', 'commissions'],
@@ -58,7 +57,7 @@ const SECTOR_PAGE_POLICIES = {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'branches',
       'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
-      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
+      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise',
       'screen-designer', 'profile',
     ],
     deniedPages: ['cases', 'salon', 'appointments', 'subscriptions', 'commissions'],
@@ -67,7 +66,7 @@ const SECTOR_PAGE_POLICIES = {
     allowedPages: [
       'today', 'pos', 'kitchen', 'reservations', 'returns', 'products', 'branches',
       'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
-      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
+      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise',
       'screen-designer', 'profile',
     ],
     deniedPages: ['cases', 'salon', 'appointments', 'subscriptions', 'commissions'],
@@ -77,7 +76,7 @@ const SECTOR_PAGE_POLICIES = {
     allowedPages: [
       'today', 'pos', 'vehicles', 'work-orders', 'service-reminders', 'workshop-reports', 'returns', 'products', 'branches',
       'customers', 'suppliers', 'shifts', 'users', 'attendance',
-      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
+      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise',
       'screen-designer', 'profile',
     ],
     // Hidden from the menu only: the workshop has its own reports page, and the pages stay in the code for other sectors.
@@ -91,7 +90,7 @@ const SECTOR_PAGE_POLICIES = {
     ],
     // Hidden for gyms: technical/B2B/retail pages a gym owner never opens.
     deniedPages: [
-      'cases', 'salon', 'returns', 'webhooks', 'enterprise', 'workflows', 'screen-designer',
+      'cases', 'salon', 'returns', 'webhooks', 'enterprise', 'screen-designer',
       'commissions', 'branches', 'suppliers', 'crm',
     ],
   },
@@ -102,14 +101,14 @@ const SECTOR_PAGE_POLICIES = {
       'users', 'attendance', 'leaves', 'roles', 'salaries', 'settings', 'webhooks',
       'enterprise', 'screen-designer', 'profile',
     ],
-    deniedPages: ['cases', 'appointments', 'branches', 'suppliers', 'workflows'],
+    deniedPages: ['cases', 'appointments', 'branches', 'suppliers'],
   },
   law_firm: {
     allowedPages: [
       'today', 'cases', 'appointments', 'customers', 'suppliers',
       'courts',
       'shifts', 'reports', 'users', 'attendance', 'leaves', 'roles',
-      'salaries', 'settings', 'webhooks', 'enterprise', 'workflows', 'screen-designer',
+      'salaries', 'settings', 'webhooks', 'enterprise', 'screen-designer',
       'profile',
     ],
     deniedPages: ['salon', 'subscriptions', 'returns', 'products', 'branches', 'crm', 'pos'],
@@ -118,7 +117,7 @@ const SECTOR_PAGE_POLICIES = {
     allowedPages: [
       'today', 'pos', 'returns', 'products', 'branches',
       'customers', 'crm', 'suppliers', 'shifts', 'reports', 'recommendations', 'users', 'attendance',
-      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise', 'workflows',
+      'leaves', 'roles', 'salaries', 'settings', 'webhooks', 'enterprise',
       'screen-designer', 'profile', 'commissions', 'subscriptions', 'appointments',
     ],
     deniedPages: ['cases', 'salon'],
@@ -131,7 +130,7 @@ const SECTOR_PAGE_POLICIES = {
     deniedPages: [
       'today', 'pos', 'kitchen', 'appointments', 'subscriptions',
       'commissions', 'returns', 'products', 'branches', 'suppliers', 'shifts',
-      'workflows', 'screen-designer', 'cases', 'salon',
+      'screen-designer', 'cases', 'salon',
     ],
   },
 };

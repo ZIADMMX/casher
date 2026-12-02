@@ -10,6 +10,7 @@
 const salesRepo = require('../../repositories/sales.repository');
 const returnsRepo = require('../../repositories/returns.repository');
 const einvoiceRepo = require('../../repositories/einvoice.repository');
+const feeInvoices = require('../../repositories/cases/practice');
 const { logError } = require('../logger.service');
 const { getConfig, getPublicConfig, saveConfig, validateConfig, validateCredentials } = require('./config');
 const { buildInvoiceDocument, serialize, round } = require('./document');
@@ -270,6 +271,79 @@ async function flushReceipts(config, summary) {
 }
 
 /**
+ * فاتورة أتعاب المحاماة: بنود الأتعاب (الساعات وبند الأتعاب) فقط هي الخاضعة للقيمة المضافة وبتتبعت للمصلحة،
+ * أما المصروفات القضائية المستردة فبتظهر في الفاتورة المطبوعة بدون ضريبة وخارج المستند الإلكتروني.
+ * الطابور هنا على صف الفاتورة نفسه (مش جدول المبيعات) عشان فواتير الأتعاب مالهاش مبيعة ولا مخزون.
+ * ما بيرميش استثناء: عطل المنظومة ما ينفعش يمنع إصدار الفاتورة.
+ */
+function enqueueFeeInvoice(invoiceId) {
+  try {
+    const config = getConfig();
+    if (!config.enabled) return null;
+    const { valid } = validateConfig(config);
+    if (!valid) throw new Error('إعدادات المستندات الإلكترونية غير مكتملة');
+
+    const invoice = feeInvoices.getFeeInvoice(invoiceId);
+    if (!invoice || invoice.status !== 'issued') throw new Error('الفاتورة غير موجودة أو ملغاة');
+    const feeLines = invoice.lines.filter((line) => line.kind !== 'expense');
+    if (feeLines.length === 0) return null; // مصروفات مستردة فقط: لا مستند ضريبي
+
+    const rate = Number(invoice.vat_rate) || 0;
+    const items = feeLines.map((line) => ({
+      productName: line.description,
+      quantity: 1,
+      // الأسعار في المستند شاملة الضريبة (نفس افتراض الفاتورة العادية)
+      unit_price: round(line.amount * (1 + rate / 100)),
+    }));
+    const sale = {
+      id: invoice.id,
+      items,
+      discount: 0,
+      service_charge: 0,
+      total_amount: round(items.reduce((sum, item) => sum + item.unit_price, 0)),
+      created_at: invoice.created_at,
+      invoice_number: invoice.invoice_number,
+      customer_name: invoice.client_name,
+    };
+    const document = buildInvoiceDocument(sale, { ...config, vatRate: rate });
+    feeInvoices.setInvoiceEta(invoiceId, { status: 'pending', documentJson: JSON.stringify(document) });
+    return { invoiceId, status: 'pending' };
+  } catch (err) {
+    logError('EInvoiceFeeInvoice', err);
+    return null;
+  }
+}
+
+async function flushFeeInvoices(config, summary) {
+  for (const row of feeInvoices.listInvoicesForEta(['pending', 'failed'], MAX_PER_FLUSH)) {
+    try {
+      const signature = await signDocument(serialize(JSON.parse(row.eta_document_json)), config);
+      const signed = attachSignature(JSON.parse(row.eta_document_json), signature);
+      const result = await client.submitDocument(signed, config);
+      feeInvoices.setInvoiceEta(row.id, { status: 'submitted', documentUuid: result.documentUuid, longId: result.longId });
+      summary.sent += 1;
+    } catch (err) {
+      feeInvoices.setInvoiceEta(row.id, { status: err?.code === 'ETA_REJECTED' ? 'rejected' : 'failed', error: String(err.message || '').slice(0, 500) });
+      summary.failed += 1;
+      logError('EInvoiceFeeSubmit', err);
+    }
+  }
+
+  for (const row of feeInvoices.listInvoicesForEta(['submitted'], MAX_PER_FLUSH)) {
+    if (!row.eta_document_uuid) continue;
+    try {
+      const { status, longId, reason } = await client.getDocumentStatus(row.eta_document_uuid, config);
+      if (!status || status === 'submitted') continue;
+      const known = ['valid', 'invalid', 'rejected', 'cancelled'].includes(status) ? status : 'invalid';
+      feeInvoices.setInvoiceEta(row.id, { status: known, longId, error: known === 'valid' ? null : reason });
+      summary.updated += 1;
+    } catch (err) {
+      logError('EInvoiceFeeStatus', err);
+    }
+  }
+}
+
+/**
  * يبعت المستندات المنتظرة ويحدّث حالة اللي اتبعت. آمن للاستدعاء المتكرر.
  * بيعالج النوعين، فلو المنشأة غيّرت نظامها المستندات القديمة بتكمّل طريقها.
  * @returns {Promise<{sent: number, failed: number, updated: number, skipped?: string}>}
@@ -284,6 +358,7 @@ async function runFlush() {
 
   await flushInvoices(config, summary);
   await flushReceipts(config, summary);
+  await flushFeeInvoices(config, summary);
   return summary;
 }
 
@@ -337,6 +412,7 @@ function previewSale(saleId) {
 
 module.exports = {
   enqueueSale,
+  enqueueFeeInvoice,
   enqueueReturn,
   documentForRow,
   flush,

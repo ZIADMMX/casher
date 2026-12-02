@@ -163,9 +163,9 @@ export function SettingsProvider({ children }) {
     throw new Error('electronAPI غير متوفر');
   }, []);
 
-  const restoreDatabase = useCallback(async () => {
+  const restoreDatabase = useCallback(async (options) => {
     if (settingsApi.restoreDatabase.isAvailable()) {
-      const res = await settingsApi.restoreDatabase();
+      const res = await settingsApi.restoreDatabase(options);
       if (res?.success) {
         await refreshSettings();
       }

@@ -35,7 +35,7 @@ function followUps(office) {
 }
 
 /** A4 "activity & finance" report: shown in the print preview window and printed from the page. */
-function LegalReportDocument({ report }) {
+function LegalReportDocument({ report, stamp = '' }) {
   const { settings } = useSettings();
   const current = { ...report.periodStats, ...report.financialStats };
   const previous = { ...report.previous?.periodStats, ...report.previous?.financialStats };
@@ -61,6 +61,11 @@ function LegalReportDocument({ report }) {
 
   return (
     <article className="lr-doc" dir="rtl">
+      {stamp && (
+        <div className="lr-watermark" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, index) => <span key={index}>سري · {stamp}</span>)}
+        </div>
+      )}
       <header className="lr-doc-head">
         <div className="lr-doc-brand">
           {settings?.store_logo

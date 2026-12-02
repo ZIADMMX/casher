@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import * as customersApi from '../../api/customers.js';
 import * as subscriptionsApi from '../../api/subscriptions.js';
 import { buildMembers } from '../../utils/gymMembers.js';
+import GymPeakHoursPanel from './GymPeakHoursPanel.jsx';
 
 const money = (v) => (Number(v) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const TOP = 6;
@@ -145,6 +146,8 @@ export default function GymReportExtras({ onNavigate }) {
         )}
         <p className="rep-integrity">الأرقام من قيمة الباقات على الاشتراكات الحالية، وليست إيرادًا محصّلًا في فترة بعينها.</p>
       </section>
+
+      <GymPeakHoursPanel />
     </>
   );
 }

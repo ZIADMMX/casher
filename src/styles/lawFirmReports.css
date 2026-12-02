@@ -503,6 +503,28 @@
 .lr-preview { inline-size: min(860px, 100%); }
 .lr-preview-actions { display: flex; align-items: center; gap: var(--space-3); }
 
+/* Names who took the report out, so a leaked copy can be traced. */
+.lr-watermark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: space-around;
+  justify-content: space-around;
+  gap: 90px 40px;
+  overflow: hidden;
+  pointer-events: none;
+  transform: rotate(-24deg) scale(1.5);
+  color: #c2512b;
+  opacity: 0.09;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 .lr-preview-stage {
   overflow-y: auto;
   padding: var(--space-4);
@@ -510,6 +532,7 @@
 }
 
 .lr-preview-stage .lr-doc {
+  position: relative;
   margin-inline: auto;
   max-inline-size: 794px; /* A4 width at 96dpi */
   padding: 48px 56px;
@@ -521,6 +544,8 @@
 
 /* ---- The A4 document (paper colours are fixed; brand colour follows the office) */
 .lr-doc {
+  position: relative;
+  overflow: hidden; /* keeps the rotated watermark inside the page */
   --doc-ink: #2a1d14;
   --doc-muted: #7a6a5e;
   --doc-line: #f0dfcd;

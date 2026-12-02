@@ -3,6 +3,8 @@ const { db } = require('../../database/db');
 const { getAllUpcomingSessions } = require('./sessions');
 const { getUpcomingDeadlines } = require('./tasks');
 const { localIso } = require('../../utils/localDate');
+const { openField, openCustomer } = require('../../security/fieldCrypto');
+const { visibleSql } = require('./cases');
 
 function getDailyDocket(targetDate = null) {
   const d = targetDate || localIso();
@@ -26,13 +28,16 @@ function getDailyDocket(targetDate = null) {
   `).all(d);
 }
 
-function getLawFirmDashboard(targetDate, nextWeekEndDate) {
+function getLawFirmDashboard(targetDate, nextWeekEndDate, visibleTo = null) {
+  // A restricted lawyer's figures count only the cases they may open.
+  const ownIds = visibleTo ? `(SELECT c.id FROM legal_cases c WHERE ${visibleSql(visibleTo)})` : null;
   const caseStats = db.prepare(`
     SELECT
       SUM(CASE WHEN status IN ('active', 'adjourned') THEN 1 ELSE 0 END) AS active_cases,
       COALESCE(SUM(CASE WHEN status IN ('active', 'adjourned')
         THEN MAX(contract_amount - paid_amount, 0) ELSE 0 END), 0) AS outstanding_fees
     FROM legal_cases
+    ${ownIds ? `WHERE id IN ${ownIds}` : ''}
   `).get();
   const sessionStats = db.prepare(`
     SELECT
@@ -41,6 +46,7 @@ function getLawFirmDashboard(targetDate, nextWeekEndDate) {
       SUM(CASE WHEN status = 'scheduled' AND date(session_date, 'localtime') BETWEEN date(?) AND date(?) THEN 1 ELSE 0 END) AS upcoming_week,
       SUM(CASE WHEN status = 'scheduled' AND date(session_date, 'localtime') < date(?) THEN 1 ELSE 0 END) AS overdue_sessions
     FROM court_sessions
+    ${ownIds ? `WHERE case_id IN ${ownIds}` : ''}
   `).get(targetDate, targetDate, targetDate, nextWeekEndDate, targetDate);
   const financialStats = db.prepare(`
     SELECT
@@ -50,6 +56,7 @@ function getLawFirmDashboard(targetDate, nextWeekEndDate) {
       COUNT(*) AS movement_count
     FROM case_financials
     WHERE date(date, 'localtime') = date(?)
+    ${ownIds ? `AND case_id IN ${ownIds}` : ''}
   `).get(targetDate);
   const financialMovements = db.prepare(`
     SELECT f.id, f.case_id, f.type, f.amount, f.date, f.description, f.receipt_number,
@@ -58,6 +65,7 @@ function getLawFirmDashboard(targetDate, nextWeekEndDate) {
     JOIN legal_cases c ON c.id = f.case_id
     LEFT JOIN customers cust ON cust.id = c.client_id
     WHERE date(f.date, 'localtime') = date(?)
+    ${ownIds ? `AND f.case_id IN ${ownIds}` : ''}
     ORDER BY f.date DESC, f.id DESC
     LIMIT 20
   `).all(targetDate);
@@ -316,21 +324,22 @@ function getCaseFinancialBreakdown(caseId) {
 }
 
 // One row per law-firm client: cases, fees, latest power of attorney and last contact.
-function getLegalClientsOverview(targetDate) {
+function getLegalClientsOverview(targetDate, visibleTo = null) {
+  const vis = visibleTo ? ` AND ${visibleSql(visibleTo, 'lc')}` : '';
   const clients = db.prepare(`
     SELECT
       c.id, c.name, c.phone, c.email, c.created_at, c.legal_profile, c.is_active,
-      (SELECT COUNT(*) FROM legal_cases lc WHERE lc.client_id = c.id) AS cases_count,
-      (SELECT COUNT(*) FROM legal_cases lc WHERE lc.client_id = c.id
+      (SELECT COUNT(*) FROM legal_cases lc WHERE lc.client_id = c.id${vis}) AS cases_count,
+      (SELECT COUNT(*) FROM legal_cases lc WHERE lc.client_id = c.id${vis}
         AND lc.status IN ('active', 'adjourned')) AS active_cases,
-      (SELECT lc.case_type FROM legal_cases lc WHERE lc.client_id = c.id
+      (SELECT lc.case_type FROM legal_cases lc WHERE lc.client_id = c.id${vis}
         GROUP BY lc.case_type ORDER BY COUNT(*) DESC LIMIT 1) AS main_case_type,
       (SELECT COALESCE(SUM(lc.contract_amount), 0) FROM legal_cases lc
-        WHERE lc.client_id = c.id) AS contract_total,
+        WHERE lc.client_id = c.id${vis}) AS contract_total,
       (SELECT COALESCE(SUM(lc.paid_amount), 0) FROM legal_cases lc
-        WHERE lc.client_id = c.id) AS paid_total,
+        WHERE lc.client_id = c.id${vis}) AS paid_total,
       (SELECT COALESCE(SUM(MAX(lc.contract_amount - lc.paid_amount, 0)), 0) FROM legal_cases lc
-        WHERE lc.client_id = c.id AND lc.status IN ('active', 'adjourned')) AS outstanding_fees,
+        WHERE lc.client_id = c.id${vis} AND lc.status IN ('active', 'adjourned')) AS outstanding_fees,
       (SELECT MAX(i.created_at) FROM legal_client_interactions i
         WHERE i.customer_id = c.id) AS last_contact_at,
       (SELECT COUNT(*) FROM customer_power_of_attorneys p WHERE p.customer_id = c.id) AS powers_count,
@@ -342,7 +351,7 @@ function getLegalClientsOverview(targetDate) {
         ORDER BY (p.expires_at IS NULL) DESC, p.expires_at DESC, p.id DESC LIMIT 1) AS poa_expires_at
     FROM customers c
     ORDER BY c.created_at DESC, c.id DESC
-  `).all();
+  `).all().map((client) => ({ ...openCustomer(client), poa_number: openField(client.poa_number) }));
 
   const followUps = db.prepare(`
     SELECT i.id, i.customer_id, i.type, i.subject, i.follow_up_date, c.name AS client_name

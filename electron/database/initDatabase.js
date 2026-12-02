@@ -30,10 +30,6 @@ const LEGACY_COLUMNS = [
   ['supplier_payments', 'user_id', 'INTEGER'],
   ['supplier_payments', 'shift_id', 'INTEGER'],
   ['orders', 'appointment_id', 'INTEGER'],
-  ['workflow_definitions', 'entity_type', "TEXT NOT NULL DEFAULT 'general'"],
-  ['workflow_definitions', 'business_profile_key', 'TEXT'],
-  ['workflow_definitions', 'is_active', 'INTEGER DEFAULT 1'],
-  ['workflow_statuses', 'sla_hours', 'INTEGER DEFAULT 0'],
   // Salon chairs track the live customer, stylist and service.
   ['salon_chairs', 'current_customer_name', 'TEXT'],
   ['salon_chairs', 'current_customer_phone', 'TEXT'],
@@ -108,57 +104,6 @@ function initDatabase() {
   addColumnIfMissing('sales', 'branch_id', 'INTEGER REFERENCES branches(id)');
   addColumnIfMissing('sales', 'warehouse_id', 'INTEGER REFERENCES warehouses(id)');
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS workflow_transitions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        workflow_id INTEGER NOT NULL,
-        from_status_key TEXT NOT NULL,
-        to_status_key TEXT NOT NULL,
-        allowed_roles_json TEXT DEFAULT '["admin","manager","cashier"]',
-        auto_action_type TEXT DEFAULT 'none',
-        auto_action_payload_json TEXT DEFAULT '{}',
-        sla_limit_hours INTEGER DEFAULT 0,
-        sla_alert_message TEXT DEFAULT 'تنبيه تجاوز فترة SLA المحددة',
-        FOREIGN KEY (workflow_id) REFERENCES workflow_definitions(id) ON DELETE CASCADE
-    );
-
-    DELETE FROM workflow_statuses
-    WHERE rowid NOT IN (
-      SELECT MIN(rowid)
-      FROM workflow_statuses
-      GROUP BY workflow_id, status_key
-    );
-
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_statuses_unique_workflow_key
-      ON workflow_statuses(workflow_id, status_key);
-
-    CREATE TABLE IF NOT EXISTS workflow_tickets (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        ticket_number TEXT NOT NULL UNIQUE,
-        workflow_id INTEGER NOT NULL,
-        entity_type TEXT NOT NULL,
-        title TEXT NOT NULL,
-        customer_name TEXT,
-        customer_phone TEXT,
-        current_status_key TEXT NOT NULL,
-        assigned_role TEXT DEFAULT 'admin',
-        assigned_user TEXT,
-        notes TEXT,
-        device_serial TEXT,
-        estimated_cost REAL NOT NULL DEFAULT 0,
-        warranty_days INTEGER NOT NULL DEFAULT 0,
-        sale_id INTEGER,
-        warranty_until TEXT,
-        entered_current_status_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (workflow_id) REFERENCES workflow_definitions(id) ON DELETE CASCADE
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_workflow_transitions_wf ON workflow_transitions(workflow_id);
-    CREATE INDEX IF NOT EXISTS idx_workflow_tickets_wf ON workflow_tickets(workflow_id);
-    CREATE INDEX IF NOT EXISTS idx_workflow_tickets_status ON workflow_tickets(current_status_key);
-  `);
 
   // Performance Indexes
   db.exec(`

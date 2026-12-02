@@ -1260,3 +1260,9 @@ button.legal-cases-stat:hover { border-color: var(--law-primary-line); box-shado
   .case-form-footer { flex-wrap: wrap; }
   .case-form-footer p { flex-basis: 100%; }
 }
+
+/* Confidential case: lock badge in the list and the toggle in the form */
+.legal-confidential-badge { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: var(--warning-bg, #fff4e0); color: var(--warning, #9a5b00); vertical-align: middle; }
+.case-confidential-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.case-confidential-toggle input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.case-confidential-toggle small { display: block; font-weight: 400; opacity: 0.7; }

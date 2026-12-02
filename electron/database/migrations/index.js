@@ -37,6 +37,7 @@ const {
   migrateAdvancedCRMTables,
   migrateCRMFieldsAndValues,
   migrateDailyMessages,
+  ensureCrmQuotes,
 } = require('./crm');
 const {
   migrateCasesTables,
@@ -59,7 +60,6 @@ const { ensureDiningTables, allowSplitPayments, allowVoidedItems } = require('./
 const { ensureRecipes } = require('./recipes');
 const { ensureEInvoice } = require('./einvoice');
 const { ensurePrivacyConsent } = require('./privacy');
-const { ensureWorkshopTickets } = require('./workshop');
 const { ensureProductLedger } = require('./productLedger');
 const { ensureSyncMetadata, ensureDeleteTombstones } = require('./syncMetadata');
 const { ensureWebhooks } = require('./webhooks');
@@ -68,6 +68,7 @@ const { ensureReservations } = require('./reservations');
 const { ensureDeliveryOrders } = require('./deliveryOrders');
 const { ensureGymTraining } = require('./gym');
 const { ensureAutoWorkshop } = require('./autoWorkshop');
+const { ensureLegalPractice } = require('./legalPractice');
 const { addColumnIfMissing } = require('./helpers');
 
 // The v1 -> v2 upgrade steps. Every one checks before it alters, so re-running is safe.
@@ -407,11 +408,9 @@ function runAllMigrations(dbInstance = db) {
   }
 
   if (currentVersion < 33) {
-    // تذكرة الورشة بقت تتحصّل في الكاشير: سيريال الجهاز والتكلفة والضمان
-    // والفاتورة اللي اتحصّلت بيها.
-    ensureWorkshopTickets(dbInstance);
+    // كانت أعمدة تذاكر الصيانة (سيريال الجهاز والتكلفة والضمان)؛ النظام اتشال في v47.
     dbInstance.pragma('user_version = 33');
-    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 33 (تحصيل تذاكر الورشة وضمان الإصلاح).');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 33 (خطوة محجوزة).');
   }
 
   if (currentVersion < 34) {
@@ -515,10 +514,23 @@ function runAllMigrations(dbInstance = db) {
     logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 46 (قاسم باركود الميزان وكود الميزان للصنف).');
   }
 
+  if (currentVersion < 47) {
+    // Maintenance tickets and the whole workflow engine were removed. A pre-migration backup was taken above.
+    dbInstance.exec(`
+      DROP TABLE IF EXISTS workflow_tickets;
+      DROP TABLE IF EXISTS workflow_transitions;
+      DROP TABLE IF EXISTS workflow_statuses;
+      DROP TABLE IF EXISTS workflow_definitions;
+    `);
+    dbInstance.pragma('user_version = 47');
+    logInfo('[DB] تمت ترقية قاعدة البيانات بنجاح إلى الإصدار 47 (حذف نظام تذاكر الصيانة وسير العمل).');
+  }
+
   // Earlier steps may rebuild the sales tables; make sure the guards exist at the end.
   ensureSalesLedgerGuards(dbInstance);
   ensureKitchenLedger(dbInstance);
   ensureProductLedger(dbInstance);
+  ensureCrmQuotes(dbInstance);
   ensureDeleteTombstones(dbInstance);
   ensureWebhooks(dbInstance);
   ensureLoyalty(dbInstance);
@@ -526,6 +538,7 @@ function runAllMigrations(dbInstance = db) {
   ensureDeliveryOrders(dbInstance);
   ensureGymTraining(dbInstance);
   ensureAutoWorkshop(dbInstance);
+  ensureLegalPractice(dbInstance);
   allowVoidedItems(dbInstance);
   migrateIdempotencyTable(dbInstance);
   migrateIntelligenceTables(dbInstance);

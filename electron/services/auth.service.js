@@ -293,6 +293,51 @@ function login(username, password, callerId = 'default', { remember = true, devi
   };
 }
 
+/**
+ * Re-checks the signed-in user's own password (the screen lock), without opening a new session or writing a "login".
+ * It shares the login lockout bucket, so guessing at the lock screen is as slow as guessing at the login screen.
+ */
+function verifyPassword(password, callerOrToken = 'default') {
+  const session = requireAuth(callerOrToken);
+  const user = usersRepo.getById(session.id);
+  if (!user) throw new Error('غير مصرح لك بتنفيذ هذا الإجراء');
+  const normUser = String(user.username).trim().toLowerCase();
+
+  loadLoginAttempts();
+  const attemptInfo = loginAttempts.get(normUser);
+  if (attemptInfo && attemptInfo.lockoutUntil && Date.now() < attemptInfo.lockoutUntil) {
+    const remainingSeconds = Math.ceil((attemptInfo.lockoutUntil - Date.now()) / 1000);
+    throw new Error(`تم قفل الحساب مؤقتًا بسبب كثرة المحاولات الخاطئة. يرجى المحاولة بعد ${remainingSeconds} ثانية.`);
+  }
+
+  const valid = typeof password === 'string' && bcrypt.compareSync(password, user.password_hash);
+  if (!valid) {
+    try {
+      require('./audit.service').logAction({
+        actionType: 'failed_login',
+        title: 'كلمة مرور خاطئة عند فتح قفل الشاشة',
+        details: `كلمة مرور خاطئة عند فتح قفل الشاشة (${user.username})`,
+        userId: user.id,
+        username: user.username,
+        severity: 'danger',
+      });
+    } catch {}
+    recordFailedLoginAttempt(normUser); // may throw the lockout message
+    throw new Error('كلمة المرور غير صحيحة');
+  }
+
+  if (loginAttempts.delete(normUser)) saveLoginAttempts();
+  try {
+    require('./audit.service').logAction({
+      actionType: 'screen_unlock',
+      title: 'فتح قفل الشاشة',
+      userId: user.id,
+      username: user.username,
+    });
+  } catch {}
+  return true;
+}
+
 function logout(callerOrToken = 'default') {
   let loggedOutUser = null;
   try {
@@ -1028,6 +1073,7 @@ function resetLoginAttempts() {
 
 module.exports = {
   login,
+  verifyPassword,
   logout,
   isSetupRequired,
   createInitialAdmin,

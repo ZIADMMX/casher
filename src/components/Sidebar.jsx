@@ -43,7 +43,6 @@ export const PAGE_PERMISSIONS = {
   settings: 'settings.view',
   profile: null,
   enterprise: 'enterprise.view',
-  workflows: 'enterprise.view',
   webhooks: 'settings.manage',
 };
 
@@ -470,19 +469,6 @@ function Sidebar({ activePage, onNavigate, currentUser, onLogout, onOpenProfile,
         </svg>
       ),
       roles: ['admin'],
-    },
-    {
-      key: 'workflows',
-      label: 'سير العمل ولوحة Kanban',
-      badge: 'SLA',
-      icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="3" width="5" height="18" rx="1" />
-          <rect x="11" y="3" width="5" height="12" rx="1" />
-          <rect x="19" y="3" width="2" height="18" rx="1" />
-        </svg>
-      ),
-      roles: ['admin', 'manager', 'cashier'],
     },
     {
       key: 'webhooks',

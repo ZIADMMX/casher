@@ -94,3 +94,22 @@ npx wrangler d1 execute foxcloud-license --remote --file schema.sql
 ```bash
 npx wrangler d1 execute foxcloud-license --remote --command "SELECT substr(device_id,1,8) AS hwid, version, context, message, count, datetime(created_at/1000,'unixepoch') AS at FROM error_reports ORDER BY id DESC LIMIT 50"
 ```
+
+## مفاتيح استرداد مكاتب المحاماة (مرة واحدة، جهاز واحد)
+
+كود الاسترداد اللي بياخده صاحب المكتب مش مفتاح كامل: هو نص المفتاح، والنص التاني (الـ share) محفوظ هنا في جدول `legal_keys`.
+النسخة الاحتياطية بتفتح على جهاز جديد بس لو السيرفر سلّم الـ share، وده بيحصل مرة واحدة، لجهاز واحد، بعد ما انت تعمل release.
+
+بعد نشر الجدول (`schema.sql`) ضيف سر الأدمن مرة واحدة:
+
+```bash
+npx wrangler secret put ADMIN_TOKEN
+```
+
+لما عميل يقولك إن جهازه باظ وعايز يرجّع نسخته على جهاز جديد: اتأكد إنه صاحب المكتب، وخد منه `keyId` (١٦ حرف hex في ملف `legal.json` جنب النسخة)، وشغّل:
+
+```bash
+LICENSE_SERVER_URL=https://foxcloud-license.<اسمك>.workers.dev LICENSE_ADMIN_TOKEN=<السر> node scripts/release-legal-key.js <keyId>
+```
+
+أول جهاز جديد يستعمل الكود بعد كده بياخد المفتاح، والـ release بيخلص. أي جهاز تاني بنفس الكود بيترفض لحد ما تعمل release جديد. الجهاز القديم لو لسه شغال هيفضل شغال محليًا: ما تعملش release غير لما تتأكد إنه خلاص مات.

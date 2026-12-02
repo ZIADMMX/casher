@@ -56,7 +56,7 @@ const VISITS = [
 const openProfile = async (name = 'مروان') => {
   const onNavigate = vi.fn();
   render(<GymMembersPage onNavigate={onNavigate} />);
-  fireEvent.click(await screen.findByRole('button', { name: `فتح ملف ${name}` }));
+  fireEvent.click(await screen.findByRole('button', { name: `فتح بروفايل ${name}` }));
   return { onNavigate, profile: await screen.findByLabelText(`ملف العضو ${name}`) };
 };
 
@@ -95,11 +95,12 @@ describe('member QR', () => {
     expect(QRCode.toDataURL).not.toHaveBeenCalledWith('GM-1-111111111111', expect.anything());
   });
 
-  it('falls back to the plain GM-<id> when the secret code cannot be loaded', async () => {
+  it('shows no QR when the secret code cannot be loaded (a plain GM-<id> QR is guessable)', async () => {
     subscriptionsApi.getGymMemberCode.mockRejectedValue(new Error('x'));
     const { profile } = await openProfile('مروان');
-    await within(profile).findByAltText('QR GM-1');
-    expect(QRCode.toDataURL).toHaveBeenCalledWith('GM-1', expect.anything());
+    await waitFor(() => expect(subscriptionsApi.getGymMemberCode).toHaveBeenCalled());
+    expect(within(profile).queryByAltText('QR GM-1')).not.toBeInTheDocument();
+    expect(QRCode.toDataURL).not.toHaveBeenCalled();
   });
 });
 
@@ -161,7 +162,7 @@ describe('member profile', () => {
   it('goes back to the directory', async () => {
     const { profile } = await openProfile();
     fireEvent.click(within(profile).getByRole('button', { name: 'العودة إلى قائمة الأعضاء' }));
-    expect(await screen.findByRole('button', { name: 'فتح ملف سمير' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'فتح بروفايل سمير' })).toBeInTheDocument();
     expect(screen.queryByLabelText('ملف العضو مروان')).not.toBeInTheDocument();
   });
 
@@ -210,6 +211,6 @@ describe('deep-linking to a member profile (from the gate "ملف العضو")',
   it('opens the given member straight away, no list click', async () => {
     render(<GymMembersPage onNavigate={vi.fn()} openMemberId={2} />);
     expect(await screen.findByLabelText('ملف العضو سمير')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'فتح ملف مروان' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'فتح بروفايل مروان' })).not.toBeInTheDocument();
   });
 });

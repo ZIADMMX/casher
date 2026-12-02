@@ -48,6 +48,8 @@ describe('law firm', () => {
   });
 
   it('a financial entry made now carries today\'s local day', () => {
+    // paid by the client: client money must be held first
+    cases.createFinancial({ case_id: caseId, type: 'retainer_deposit', amount: 100 });
     const row = cases.createFinancial({ case_id: caseId, type: 'court_fee', amount: 50 });
     expect(String(row.date).slice(0, 10)).toBe(localIso());
   });

@@ -6,11 +6,14 @@ import {
   AlertIcon, BriefcaseIcon, ClockIcon, KanbanIcon, PlusIcon, SlidersIcon,
 } from '../icons/PosIcons.jsx';
 import CRMModal from './CRMModal.jsx';
+import CRMQuoteModal from './CRMQuoteModal.jsx';
 import { agoText, daysBetween, initials, money, num, parseDbDate, shortDate } from './crmFormat.js';
 import { openWhatsapp } from '../../utils/whatsapp.js';
 import '../../styles/crm-overview.css';
+import '../../styles/crm-quotes.css';
 
 const DEFAULT_STALE_DAYS = 7;
+const QUOTE_STATUS = { draft: 'مسودة', sent: 'اتبعت', accepted: 'اتقبل', rejected: 'مرفوض', invoiced: 'اتفوتر' };
 const EMPTY_DEAL = { title: '', customer_id: '', expected_value: '', owner_user_id: '', expected_close_date: '', notes: '', pipeline_stage_id: '' };
 
 function daysInStage(opp) {
@@ -21,6 +24,8 @@ function daysInStage(opp) {
 function SalesPipelineBoard({ crmTabs = null }) {
   const [opportunities, setOpportunities] = useState([]);
   const [stages, setStages] = useState([]);
+  const [forecast, setForecast] = useState(null); // from the main process: open value and probability-weighted value
+  const [quoteFor, setQuoteFor] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [assignees, setAssignees] = useState([]);
   const [newStageLabel, setNewStageLabel] = useState('');
@@ -43,11 +48,13 @@ function SalesPipelineBoard({ crmTabs = null }) {
     setLoading(true);
     setError(null);
     try {
-      const [list, stageList, users] = await Promise.all([
+      const [list, stageList, users, report] = await Promise.all([
         crmApi.getAllCRMOpportunities(),
         crmApi.getCRMPipelineStages(),
         crmApi.getCRMAssignees(),
+        crmApi.getCRMReports(),
       ]);
+      setForecast(report?.forecast || null);
       setOpportunities(list || []);
       setStages(stageList || []);
       setAssignees(users || []);
@@ -120,12 +127,6 @@ function SalesPipelineBoard({ crmTabs = null }) {
     Number(opportunity.pipeline_stage_id) === Number(stage.id)
     || (!opportunity.pipeline_stage_id && opportunity.stage === stage.stage_key)
   ));
-
-  const getOppValueForStage = (stage) => {
-    return opportunities
-      .filter((opportunity) => getStageOpportunities(stage).includes(opportunity))
-      .reduce((sum, o) => sum + Number(o.expected_value || 0), 0);
-  };
 
   const createStage = async (event) => {
     event.preventDefault();
@@ -249,7 +250,9 @@ function SalesPipelineBoard({ crmTabs = null }) {
       {!loading && activeStages.length > 0 && (
         <div className="crm-ov-card crm-pl-summary">
           <span className="crm-pl-summary-label">إجمالي الصفقات المفتوحة</span>
-          <strong>{num(openDeals.length)} صفقة · {money(openDeals.reduce((sum, opp) => sum + Number(opp.expected_value || 0), 0))}</strong>
+          <strong>{num(openDeals.length)} صفقة · {money(forecast?.openValue)}</strong>
+          <span className="crm-pl-summary-label">التوقع المرجّح (القيمة × احتمال النجاح)</span>
+          <strong>{money(forecast?.weightedValue)}</strong>
           {staleCount > 0 && (
             <span className="crm-pl-summary-stale">
               <ClockIcon size={16} />
@@ -298,7 +301,8 @@ function SalesPipelineBoard({ crmTabs = null }) {
                   </div>
                   <div className="crm-pl-col-stats">
                     <span>نسبة الإغلاق {num(stage.probability)}٪</span>
-                    <strong>{money(getOppValueForStage(stage))}</strong>
+                    <strong>{money(stage.total_value)}</strong>
+                    {outcome === 'open' && <span title="القيمة × احتمال النجاح">متوقع {money(stage.forecast_value)}</span>}
                   </div>
                 </header>
 
@@ -346,6 +350,7 @@ function SalesPipelineBoard({ crmTabs = null }) {
                                   ))}
                                 </select>
                               </label>
+                              <button type="button" className="crm-pl-menu-quote" onClick={() => setQuoteFor(opp)}>عروض الأسعار</button>
                               {opp.customer_phone && (
                                 <button
                                   type="button"
@@ -358,7 +363,15 @@ function SalesPipelineBoard({ crmTabs = null }) {
                             </div>
                           </details>
                         </div>
-                        <strong className="crm-pl-value">{money(opp.expected_value)}</strong>
+                        <div className="crm-pl-valuerow">
+                          <strong className="crm-pl-value">{money(opp.expected_value)}</strong>
+                          {outcome === 'open' && <span className="crm-pl-weighted" title="القيمة × احتمال النجاح">متوقع <b>{money(opp.weighted_value)}</b></span>}
+                        </div>
+                        {opp.latest_quote && (
+                          <button type="button" className={`crm-pl-quotechip crm-quote-status crm-quote-status--${opp.latest_quote.status}`} onClick={() => setQuoteFor(opp)}>
+                            {`عرض ${opp.latest_quote.number} · ${QUOTE_STATUS[opp.latest_quote.status]}`}
+                          </button>
+                        )}
                         <div className="crm-pl-card-foot">
                           <span className="crm-ov-avatar crm-pl-avatar" title={opp.assigned_username || 'غير معيّن'}>
                             {opp.assigned_username ? initials(opp.assigned_username) : '—'}
@@ -392,6 +405,10 @@ function SalesPipelineBoard({ crmTabs = null }) {
       {/* =========================================================================
           MODALS
          ========================================================================= */}
+
+      {quoteFor && (
+        <CRMQuoteModal opportunity={quoteFor} onClose={() => setQuoteFor(null)} onChanged={fetchOpportunities} />
+      )}
 
       {lostMove && (
         <CRMModal

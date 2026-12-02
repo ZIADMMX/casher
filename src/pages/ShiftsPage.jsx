@@ -4,6 +4,7 @@ import { isBridgeAvailable } from '../api/bridge.js';
 import * as authApi from '../api/auth.js';
 import * as shiftsApi from '../api/shifts.js';
 import LineIcon from '../components/icons/LineIcons.jsx';
+import ShiftRiskPanel from '../components/shifts/ShiftRiskPanel.jsx';
 import '../styles/shiftsPage.css';
 
 const EXPENSE_CATEGORIES = [
@@ -746,6 +747,8 @@ export default function ShiftsPage() {
               </h3>
               <button type="button" className="modal-close-btn" onClick={() => setPreviewReport(null)} aria-label="إغلاق">×</button>
             </div>
+
+            <ShiftRiskPanel shiftId={previewReport.shift.id} />
 
             <div className="shm-preview">
               <div>

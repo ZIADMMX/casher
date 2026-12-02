@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as reportsApi from '../../api/reports.js';
+import * as auditApi from '../../api/audit.js';
+import { useUser } from '../../contexts/UserContext.jsx';
 import LegalIcon from './LegalIcon.jsx';
 import LegalAmbient from './LegalAmbient.jsx';
 import LegalModalShell from './LegalModalShell.jsx';
@@ -81,7 +83,23 @@ function ReportCard({ label, value, money, hint, badge, tone = 'primary', index,
   );
 }
 
-function downloadCsv(report) {
+// Who took the report out and when: printed on every export and written to the audit log.
+const exportStamp = (user) => `${user?.full_name || user?.username || 'مستخدم'} — ${new Date().toLocaleString('ar-EG')}`;
+
+function recordExport(title, report) {
+  try {
+    Promise.resolve(auditApi.logClientAuditAction({
+      actionType: 'case_export',
+      title,
+      details: `${report?.startDate || ''} → ${report?.endDate || ''}`,
+      severity: 'warning',
+    })).catch(() => {});
+  } catch {
+    // No bridge (plain browser): the export itself still works.
+  }
+}
+
+function downloadCsv(report, stamp) {
   const headers = ['التاريخ', 'رقم القضية', 'المحكمة', 'الموكل', 'نوع الحركة', 'البيان', 'وارد', 'منصرف', 'رقم الإيصال'];
   const rows = (report.financialMovements || []).map((movement) => {
     const kind = movementKind(movement);
@@ -91,7 +109,7 @@ function downloadCsv(report) {
       movement.receipt_number,
     ];
   });
-  const csv = [headers, ...rows]
+  const csv = [[`سري — صدر بواسطة ${stamp}`], headers, ...rows]
     .map((row) => row.map((value) => {
       const text = String(value ?? '');
       // Excel formula injection: a leading = + - @ in text is neutralised.
@@ -159,7 +177,7 @@ function MovementWindow({ movement, onClose, onOpenCase, onFilterClient }) {
   );
 }
 
-function PrintPreview({ report, onClose }) {
+function PrintPreview({ report, stamp, onPrint, onClose }) {
   return (
     <LegalModalShell onClose={onClose} labelledBy="lr-preview-title" className="lr-preview">
       {(close) => (
@@ -170,14 +188,14 @@ function PrintPreview({ report, onClose }) {
               <h2 id="lr-preview-title">تقرير النشاط القضائي والمالي</h2>
             </div>
             <div className="lr-preview-actions">
-              <button type="button" className="legal-btn legal-btn--primary" onClick={() => window.print()}>
+              <button type="button" className="legal-btn legal-btn--primary" onClick={onPrint}>
                 <LegalIcon name="printer" size={18} /> طباعة
               </button>
               <button type="button" className="legal-x" onClick={close} aria-label="إغلاق"><LegalIcon name="close" size={18} /></button>
             </div>
           </header>
           <div className="lr-preview-stage">
-            <LegalReportDocument report={report} />
+            <LegalReportDocument report={report} stamp={stamp} />
           </div>
         </>
       )}
@@ -196,6 +214,7 @@ export default function LawFirmReportsPage({ onNavigate }) {
   const [page, setPage] = useState(0);
   const [movement, setMovement] = useState(null);
   const [previewing, setPreviewing] = useState(false);
+  const { currentUser } = useUser();
   const movementsRef = useRef(null);
   const startInputRef = useRef(null);
 
@@ -337,7 +356,7 @@ export default function LawFirmReportsPage({ onNavigate }) {
           <button type="button" className="legal-btn" onClick={() => setPreviewing(true)}>
             <LegalIcon name="printer" size={16} /> طباعة
           </button>
-          <button type="button" className="legal-btn legal-btn--primary" onClick={() => downloadCsv(report)} disabled={!movements?.length}>
+          <button type="button" className="legal-btn legal-btn--primary" onClick={() => { recordExport('تصدير تقرير القضايا CSV', report); downloadCsv(report, exportStamp(currentUser)); }} disabled={!movements?.length}>
             تصدير CSV
           </button>
         </div>
@@ -585,7 +604,7 @@ export default function LawFirmReportsPage({ onNavigate }) {
 
       {/* Only this copy prints (see @media print in lawFirmReports.css); a direct child of body, clear of the app layout. */}
       {createPortal(
-        <div className="lr-print-area" aria-hidden="true"><LegalReportDocument report={report} /></div>,
+        <div className="lr-print-area" aria-hidden="true"><LegalReportDocument report={report} stamp={exportStamp(currentUser)} /></div>,
         document.body,
       )}
 
@@ -597,7 +616,14 @@ export default function LawFirmReportsPage({ onNavigate }) {
           onFilterClient={(id) => setFilter({ clientId: id })}
         />
       )}
-      {previewing && <PrintPreview report={report} onClose={() => setPreviewing(false)} />}
+      {previewing && (
+        <PrintPreview
+          report={report}
+          stamp={exportStamp(currentUser)}
+          onPrint={() => { recordExport('طباعة تقرير القضايا', report); window.print(); }}
+          onClose={() => setPreviewing(false)}
+        />
+      )}
     </main>
   );
 }

@@ -5,7 +5,7 @@ import ShiftsPage from '../../src/pages/ShiftsPage.jsx';
 import * as shiftsApi from '../../src/api/shifts.js';
 import * as authApi from '../../src/api/auth.js';
 
-vi.mock('../../src/api/bridge.js', () => ({ isBridgeAvailable: () => true }));
+vi.mock('../../src/api/bridge.js', async (importOriginal) => ({ ...(await importOriginal()), isBridgeAvailable: () => true }));
 vi.mock('../../src/api/shifts.js', () => ({
   getCurrentShift: Object.assign(vi.fn(), { isAvailable: () => true }),
   getAllShifts: Object.assign(vi.fn(), { isAvailable: () => true }),

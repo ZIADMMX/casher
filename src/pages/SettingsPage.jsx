@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSettings } from '../contexts/SettingsContext.jsx';
 import { useBusinessProfile } from '../contexts/BusinessProfileContext.jsx';
 import Modal from '../components/Modal.jsx';
+import PrinterSettingsCard from '../components/settings/PrinterSettingsCard.jsx';
 import AddonsSettingsCard from '../components/settings/AddonsSettingsCard.jsx';
 import RestaurantSettingsCard from '../components/settings/RestaurantSettingsCard.jsx';
 import LoyaltySettingsCard from '../components/settings/LoyaltySettingsCard.jsx';
@@ -12,47 +13,94 @@ import PrivacyPolicyCard from '../components/settings/PrivacyPolicyCard.jsx';
 import EulaCard from '../components/settings/EulaCard.jsx';
 import LicenseCertificateCard from '../components/settings/LicenseCertificateCard.jsx';
 import ExternalBackupCard from '../components/settings/ExternalBackupCard.jsx';
+import LegalKeyCard from '../components/settings/LegalKeyCard.jsx';
+import RestoreKeyPrompt from '../components/settings/RestoreKeyPrompt.jsx';
+import '../styles/settingsGlass.css';
+
+const FORM_KEYS = ['store_name', 'store_tagline', 'store_phone', 'store_address', 'store_logo', 'receipt_footer'];
+
+// One stroke path per nav item (24x24 icons).
+const NAV_ICONS = {
+  identity: 'M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21V12h6v9',
+  printing: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  loyalty: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z',
+  addons: 'M12 5v14M5 12h14',
+  backup: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  sync: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  einvoice: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
+  legal: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+};
+
+function Icon({ d, size = 20 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+function pickForm(settings) {
+  return Object.fromEntries(FORM_KEYS.map((key) => [key, settings?.[key] || '']));
+}
 
 function SettingsPage() {
   const { settings, saveSettings, uploadLogo, backupDatabase, restoreDatabase } = useSettings();
   const { configuration } = useBusinessProfile();
   const isLawFirm = configuration?.profile?.key === 'law_firm';
+  const isRestaurant = configuration?.profile?.key === 'cafe_restaurant';
 
-  const [formData, setFormData] = useState({
-    store_name: '',
-    store_tagline: '',
-    store_phone: '',
-    store_address: '',
-    store_logo: '',
-    receipt_footer: '',
-  });
-
+  const [formData, setFormData] = useState(() => pickForm(settings));
   const [saving, setSaving] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState(null);
   const [backupLoading, setBackupLoading] = useState(false);
   const [backupError, setBackupError] = useState(null);
+  const [keyPrompt, setKeyPrompt] = useState(null);
   const [restoreLoading, setRestoreLoading] = useState(false);
+  const [activeSection, setActiveSection] = useState('identity');
+  const sectionRefs = useRef({});
 
-  // مزامنة إعدادات المحل من الـ Context إلى الفورم المحلي عند تغيرها
+  const sections = useMemo(() => [
+    { id: 'identity', label: 'الهوية والفاتورة', show: true },
+    { id: 'printing', label: 'الطباعة والدرج', show: !isLawFirm },
+    { id: 'loyalty', label: 'الولاء والمرتجعات', show: !isLawFirm },
+    { id: 'addons', label: 'الإضافات', show: !isLawFirm },
+    { id: 'backup', label: 'النسخ الاحتياطي', show: true },
+    { id: 'sync', label: 'الربط والمزامنة', show: true },
+    { id: 'einvoice', label: 'الفاتورة الإلكترونية', show: true },
+    { id: 'legal', label: 'الترخيص والقانوني', show: true },
+  ].filter((section) => section.show), [isLawFirm]);
+
+  // Mirror the store settings into the identity form whenever they change.
   useEffect(() => {
-    if (settings) {
-      setFormData({
-        store_name: settings.store_name || '',
-        store_tagline: settings.store_tagline || '',
-        store_phone: settings.store_phone || '',
-        store_address: settings.store_address || '',
-        store_logo: settings.store_logo || '',
-        receipt_footer: settings.receipt_footer || '',
-      });
-    }
-  }, [isLawFirm, settings]);
+    if (settings) setFormData(pickForm(settings));
+  }, [settings]);
+
+  // Highlight the nav item of the section being read.
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (visible) setActiveSection(visible.target.id.replace('stg-', ''));
+    }, { rootMargin: '-15% 0px -70% 0px' });
+    Object.values(sectionRefs.current).forEach((node) => node && observer.observe(node));
+    return () => observer.disconnect();
+  }, [sections]);
+
+  const dirty = FORM_KEYS.some((key) => (settings?.[key] || '') !== formData[key]);
+
+  const goTo = (id) => {
+    setActiveSection(id);
+    sectionRefs.current[id]?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
 
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? (checked ? '1' : '0') : value,
-    }));
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const flash = (message) => {
+    setFeedbackMsg(message);
+    setTimeout(() => setFeedbackMsg(null), 4000);
   };
 
   const handleSave = async (e) => {
@@ -63,18 +111,9 @@ function SettingsPage() {
     const res = await saveSettings(formData);
     setSaving(false);
 
-    if (res?.success) {
-      setFeedbackMsg({
-        type: 'success',
-        text: isLawFirm ? 'تم حفظ بيانات مكتب المحاماة بنجاح! ✨' : 'تم حفظ وتحديث إعدادات المحل بنجاح! ✨',
-      });
-    } else {
-      setFeedbackMsg({ type: 'error', text: res?.error || 'حدث خطأ أثناء حفظ الإعدادات' });
-    }
-
-    setTimeout(() => {
-      setFeedbackMsg(null);
-    }, 4000);
+    flash(res?.success
+      ? { type: 'success', text: isLawFirm ? 'تم حفظ بيانات مكتب المحاماة بنجاح' : 'تم حفظ وتحديث إعدادات المحل بنجاح' }
+      : { type: 'error', text: res?.error || 'حدث خطأ أثناء حفظ الإعدادات' });
   };
 
   const handleUploadLogo = async () => {
@@ -82,18 +121,11 @@ function SettingsPage() {
       const res = await uploadLogo();
       if (res?.success && res?.dataUrl) {
         setFormData((prev) => ({ ...prev, store_logo: res.dataUrl }));
-        setFeedbackMsg({
-          type: 'success',
-          text: isLawFirm ? 'تم تحديث شعار المكتب بنجاح 🖼️' : 'تم تحديث شعار المحل بنجاح 🖼️',
-        });
+        flash({ type: 'success', text: isLawFirm ? 'تم تحديث شعار المكتب بنجاح' : 'تم تحديث شعار المحل بنجاح' });
       }
     } catch (err) {
       setFeedbackMsg({ type: 'error', text: err.message || 'فشل تحميل الشعار' });
     }
-  };
-
-  const handleRemoveLogo = () => {
-    setFormData((prev) => ({ ...prev, store_logo: '' }));
   };
 
   const handleBackup = async () => {
@@ -102,11 +134,7 @@ function SettingsPage() {
     try {
       const res = await backupDatabase();
       if (res?.success) {
-        setFeedbackMsg(null);
-        setFeedbackMsg({
-          type: 'success',
-          text: `تم تصدير النسخة الاحتياطية بنجاح إلى: ${res.filePath || res.path} 💾`,
-        });
+        setFeedbackMsg({ type: 'success', text: `تم تصدير النسخة الاحتياطية بنجاح إلى: ${res.filePath || res.path}` });
       } else if (!res?.canceled) {
         setFeedbackMsg(null);
         setBackupError(res?.message || 'فشل النسخ الاحتياطي');
@@ -124,6 +152,17 @@ function SettingsPage() {
     await handleBackup();
   };
 
+  // The restore of a backup sealed by another PC's key, once the owner typed the recovery key.
+  const restoreWithKey = async (recoveryKey) => {
+    const res = await restoreDatabase({ sourceFile: keyPrompt.sourceFile, recoveryKey });
+    if (res?.needsRecoveryKey) {
+      setKeyPrompt({ sourceFile: res.sourceFile });
+      throw new Error('المفتاح مش مقبول، جرّب تاني');
+    }
+    setKeyPrompt(null);
+    setFeedbackMsg({ type: 'success', text: 'تمت استعادة قاعدة البيانات بنجاح! يرجى إعادة فحص الشاشات.' });
+  };
+
   const handleRestore = async () => {
     if (!window.confirm('تحذير هام: استعادة قاعدة البيانات ستستبدل البيانات الحالية ببيانات النسخة المختارة. هل أنت متأكد من المتابعة؟')) {
       return;
@@ -131,8 +170,10 @@ function SettingsPage() {
     setRestoreLoading(true);
     try {
       const res = await restoreDatabase();
-      if (res?.success) {
-        setFeedbackMsg({ type: 'success', text: 'تمت استعادة قاعدة البيانات بنجاح! يرجى إعادة فحص الشاشات. 🔄' });
+      if (res?.needsRecoveryKey) {
+        setKeyPrompt({ sourceFile: res.sourceFile });
+      } else if (res?.success) {
+        setFeedbackMsg({ type: 'success', text: 'تمت استعادة قاعدة البيانات بنجاح! يرجى إعادة فحص الشاشات.' });
       }
     } catch (err) {
       setFeedbackMsg({ type: 'error', text: `فشل الاستعادة: ${err.message}` });
@@ -141,437 +182,230 @@ function SettingsPage() {
     }
   };
 
+  const section = (id, title, children) => (
+    <section id={`stg-${id}`} ref={(node) => { sectionRefs.current[id] = node; }} className="stg-sec" aria-label={title}>
+      <h2 className="stg-sec__title">{title}</h2>
+      {children}
+    </section>
+  );
+
+  const paper = settings.receipt_paper_size === '58mm' ? '58mm' : '80mm';
+
   return (
-    <div className="settings-page-wrapper" style={{ padding: '24px 32px', maxWidth: '1400px', margin: '0 auto' }}>
-      {/* Top Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
-        <div>
-          <h1 style={{ fontSize: '26px', fontWeight: '800', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '10px', margin: 0 }}>
-            <span>⚙️</span> {isLawFirm ? 'إعدادات مكتب المحاماة' : 'إعدادات المحل وتخصيص الفاتورة'}
-          </h1>
-          <p style={{ color: '#64748B', fontSize: '14px', margin: '4px 0 0 0' }}>
-            {isLawFirm
-              ? <>تحديث بيانات المكتب وشعاره وإدارة النسخ الاحتياطي مع الحفاظ على هوية <strong>FOX.CLOUD</strong></>
-              : <>تخصيص اسم وهوية المتجر، تصميم الإيصالات الحرارية، والنسخ الاحتياطي مع الحفاظ على هوية <strong>FOX.CLOUD</strong></>}
-          </p>
-        </div>
+    <div className="stg settings-page-wrapper" dir="rtl">
+      <div className="stg-bg" aria-hidden="true"><i /><i /><i /></div>
 
-        <button
-          type="button"
-          className="primary-btn"
-          onClick={handleSave}
-          disabled={saving}
-          style={{
-            padding: '12px 28px',
-            fontSize: '15px',
-            fontWeight: '700',
-            borderRadius: '10px',
-            boxShadow: '0 4px 14px rgba(46, 91, 255, 0.25)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            cursor: 'pointer'
-          }}
-        >
-          {saving ? 'جاري الحفظ...' : '💾 حفظ التغييرات'}
-        </button>
-      </div>
+      <div className="stg-wrap">
+        <header className="stg-head">
+          <div className="stg-head__title">
+            <span className="stg-head__icon"><Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" size={28} /></span>
+            <div>
+              <h1>{isLawFirm ? 'إعدادات مكتب المحاماة' : 'الإعدادات والتخصيص'}</h1>
+              <p>{isLawFirm
+                ? 'بيانات المكتب وشعاره والنسخ الاحتياطي والترخيص في مكان واحد'
+                : 'اسم المحل، الفاتورة، الطباعة، النسخ الاحتياطي والترخيص في مكان واحد'}</p>
+            </div>
+          </div>
+          <div className="stg-head__actions">
+            <span className={`stg-state${dirty ? ' is-dirty' : ''}`} role="status">
+              <i />{dirty ? 'فيه تغييرات غير محفوظة' : 'كل التغييرات محفوظة'}
+            </span>
+            <button type="button" className="stg-btn" disabled={!dirty || saving} onClick={() => setFormData(pickForm(settings))}>تراجع</button>
+            <button type="button" className="stg-btn--primary" onClick={handleSave} disabled={saving || !dirty}>
+              {saving ? 'جاري الحفظ...' : 'حفظ التغييرات'}
+            </button>
+          </div>
+        </header>
 
-      {/* Feedback Banner */}
-      {feedbackMsg && (
-        <div
-          style={{
-            padding: '14px 20px',
-            borderRadius: '12px',
-            marginBottom: '20px',
-            fontWeight: '600',
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            background: feedbackMsg.type === 'success' ? '#DCFCE7' : '#FEE2E2',
-            color: feedbackMsg.type === 'success' ? '#15803D' : '#B91C1C',
-            border: `1px solid ${feedbackMsg.type === 'success' ? '#86EFAC' : '#FCA5A5'}`,
-            animation: 'fadeIn 0.3s ease'
-          }}
-        >
-          <span>{feedbackMsg.type === 'success' ? '✅' : '⚠️'}</span>
-          <span>{feedbackMsg.text}</span>
-        </div>
-      )}
+        {feedbackMsg && (
+          <div className={`stg-banner stg-banner--${feedbackMsg.type}`} role={feedbackMsg.type === 'error' ? 'alert' : 'status'}>
+            {feedbackMsg.text}
+          </div>
+        )}
 
-      {/* Main Grid Layout */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: isLawFirm ? 'minmax(0, 1fr)' : 'minmax(0, 1.35fr) minmax(360px, 0.95fr)',
-        gap: '24px',
-        alignItems: 'start',
-      }}>
-        
-        {/* Left Column: Settings Cards */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', gridColumn: isLawFirm ? '1 / -1' : undefined }}>
-          
-          {/* Card 1: الهوية ومسمى المحل */}
-          <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '24px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ fontSize: '18px', fontWeight: '800', color: '#1E293B', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🏢</span> {isLawFirm ? 'هوية مكتب المحاماة' : 'هوية ومسمى المحل'}
-            </h3>
+        <div className={`stg-shell${isLawFirm ? ' stg-shell--solo' : ''}`}>
+          <nav className="stg-glass stg-nav" aria-label="أقسام الإعدادات">
+            {sections.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`stg-nav__item${activeSection === item.id ? ' is-active' : ''}`}
+                aria-current={activeSection === item.id ? 'true' : undefined}
+                onClick={() => goTo(item.id)}
+              >
+                <Icon d={NAV_ICONS[item.id]} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
-              <div className="form-group">
-                <label className="form-label" style={{ fontWeight: '700' }}>
-                  {isLawFirm ? 'اسم مكتب المحاماة' : 'اسم المحل التجاري'} <span style={{ color: '#EF4444' }}>*</span>
-                </label>
-                <input
-                  type="text"
-                  name="store_name"
-                  className="form-input form-input-lg"
-                  placeholder={isLawFirm ? 'مثال: مكتب الأستاذ / شركة المحاماة' : 'اسم المحل'}
-                  value={formData.store_name}
-                  onChange={handleChange}
-                  required
-                />
-                <span className="form-helper">
-                  {isLawFirm
-                    ? 'يظهر اسم المكتب في واجهة النظام والمستندات القانونية.'
-                    : 'يظهر اسم المحل في الترويسة العليا، القائمة الجانبية، وأعلى الفواتير المطبوعة.'}
-                </span>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">{isLawFirm ? 'وصف المكتب' : 'الشعار اللفظي أو الوصف القصير (Tagline)'}</label>
-                <input
-                  type="text"
-                  name="store_tagline"
-                  className="form-input"
-                  placeholder="مثال: أرقى صيحات الموضة والأزياء الرجالية والنسائية"
-                  value={formData.store_tagline}
-                  onChange={handleChange}
-                />
-              </div>
-
-              {/* Logo Upload Section */}
-              <div className="form-group">
-                <label className="form-label">{isLawFirm ? 'شعار مكتب المحاماة' : 'شعار المحل (Logo)'}</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '18px', marginTop: '6px', background: '#F8FAFC', padding: '16px', borderRadius: '12px', border: '1px dashed #CBD5E1' }}>
-                  <div style={{
-                    width: '80px',
-                    height: '80px',
-                    borderRadius: '12px',
-                    background: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    flexShrink: 0
-                  }}>
-                    {formData.store_logo ? (
-                      <img src={formData.store_logo} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                    ) : (
-                      <span style={{ fontSize: '32px' }}>🏪</span>
-                    )}
+          <main className="stg-main">
+            {section('identity', 'الهوية والفاتورة', (
+              <>
+                <div className="stg-card">
+                  <div className="stg-card__head">
+                    <h2>{isLawFirm ? 'هوية مكتب المحاماة' : 'هوية ومسمى المحل'}</h2>
+                    {!isLawFirm && <span className="stg-chip">يظهر على الفاتورة</span>}
                   </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={handleUploadLogo}
-                        style={{ padding: '8px 14px', fontSize: '13px' }}
-                      >
-                        📁 اختيار صورة الشعار
-                      </button>
+                  <div className="stg-logo">
+                    <div className="stg-logo__side">
+                      <span className="stg-logo__box">
+                        {formData.store_logo
+                          ? <img src={formData.store_logo} alt="الشعار" />
+                          : <Icon d={NAV_ICONS.identity} size={40} />}
+                      </span>
+                      <button type="button" className="stg-btn" onClick={handleUploadLogo}>اختيار الشعار</button>
                       {formData.store_logo && (
-                        <button
-                          type="button"
-                          className="danger-btn"
-                          onClick={handleRemoveLogo}
-                          style={{ padding: '8px 12px', fontSize: '13px', background: '#FEE2E2', color: '#DC2626', border: 'none' }}
-                        >
-                          🗑️ إزالة
-                        </button>
+                        <button type="button" className="stg-btn stg-btn--bad" onClick={() => setFormData((prev) => ({ ...prev, store_logo: '' }))}>إزالة</button>
                       )}
                     </div>
-                    <span style={{ fontSize: '12px', color: '#64748B' }}>يفضل صورة مربعة PNG بخلفية شفافة</span>
+                    <div className="stg-grid2" style={{ flexGrow: 1 }}>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="stg-store-name">{isLawFirm ? 'اسم مكتب المحاماة' : 'اسم المحل التجاري'}</label>
+                        <input id="stg-store-name" type="text" name="store_name" className="form-input" required
+                          placeholder={isLawFirm ? 'مثال: مكتب الأستاذ / شركة المحاماة' : 'اسم المحل'}
+                          value={formData.store_name} onChange={handleChange} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="stg-store-tagline">{isLawFirm ? 'وصف المكتب' : 'الوصف القصير'}</label>
+                        <input id="stg-store-tagline" type="text" name="store_tagline" className="form-input"
+                          placeholder="مثال: قهوة مختصة وحلويات" value={formData.store_tagline} onChange={handleChange} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="stg-store-phone">رقم الهاتف / واتساب</label>
+                        <input id="stg-store-phone" type="text" name="store_phone" className="form-input"
+                          placeholder="مثال: 01012345678" value={formData.store_phone} onChange={handleChange} />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="stg-store-address">العنوان بالتفصيل</label>
+                        <input id="stg-store-address" type="text" name="store_address" className="form-input"
+                          placeholder="مثال: شارع الجمهورية - أمام مول النصر" value={formData.store_address} onChange={handleChange} />
+                      </div>
+                      {!isLawFirm && (
+                        <div className="form-group stg-span2">
+                          <label className="form-label" htmlFor="stg-receipt-footer">تذييل الفاتورة وسياسة الاسترجاع</label>
+                          <textarea id="stg-receipt-footer" name="receipt_footer" className="form-input" rows="3"
+                            placeholder="الاستبدال والاسترجاع خلال 14 يوماً مع إحضار أصل الفاتورة..."
+                            value={formData.receipt_footer} onChange={handleChange} />
+                          <span className="form-helper">تظهر هذه الرسالة أسفل كل إيصال مطبوع للزبون.</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-              {backupError && (
-                <Modal
-                  title="فشل النسخ الاحتياطي"
-                  onClose={() => setBackupError(null)}
-                  actions={(
-                    <>
-                      <button type="button" className="secondary-btn" onClick={() => setBackupError(null)}>إغلاق</button>
-                      <button type="button" className="primary-btn" onClick={retryBackup} disabled={backupLoading}>
-                        {backupLoading ? 'جاري المحاولة...' : 'إعادة المحاولة'}
+              </>
+            ))}
+
+            {!isLawFirm && section('printing', 'الطباعة والدرج', (
+              <>
+                <PrinterSettingsCard />
+                {isRestaurant && <RestaurantSettingsCard />}
+              </>
+            ))}
+
+            {!isLawFirm && section('loyalty', 'الولاء والمرتجعات', (
+              <>
+                <LoyaltySettingsCard />
+                <ReturnPolicySettingsCard />
+              </>
+            ))}
+
+            {!isLawFirm && section('addons', 'الإضافات', <AddonsSettingsCard />)}
+
+            {section('backup', 'النسخ الاحتياطي', (
+              <>
+                <ExternalBackupCard />
+                {isLawFirm && <LegalKeyCard />}
+                <div className="stg-card">
+                  <div className="stg-row">
+                    <div>
+                      <h2>النسخ الاحتياطي وأمان البيانات</h2>
+                      <p>
+                        {isLawFirm
+                          ? 'احمِ بيانات القضايا والموكلين والمستندات بأخذ نسخ احتياطية دورية.'
+                          : 'احمِ بيانات المبيعات والمخزون والعملاء والموردين بنسخ احتياطية دورية على فلاشة أو قرص خارجي.'}
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                      <button type="button" className="stg-btn stg-btn--ok" onClick={handleBackup} disabled={backupLoading}>
+                        {backupLoading ? 'جاري التصدير...' : 'تصدير نسخة احتياطية (.db)'}
                       </button>
-                    </>
-                  )}
-                >
-                  <p style={{ margin: '0 0 12px 0', fontWeight: '600', color: '#DC2626' }}>{backupError}</p>
-                  {(backupError.includes('full') || backupError.includes('ممتلئ')) && (
-                    <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: '8px', padding: '12px', color: '#92400E', fontSize: '13px', lineHeight: '1.6' }}>
-                      💡 <strong>نصيحة لحل المشكلة:</strong> مساحة القرص (C:) ممتلئة تقريباً على هذا الجهاز. عند فتح نافذة الحفظ، اختر حفظ الملف على <strong>القرص (D:)</strong> أو على <strong>فلاشة USB</strong> خارجية لتجنب امتلاء القرص.
+                      <button type="button" className="stg-btn stg-btn--bad" onClick={handleRestore} disabled={restoreLoading}>
+                        {restoreLoading ? 'جاري الاستعادة...' : 'استعادة من نسخة سابقة'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ))}
+
+            {section('sync', 'الربط والمزامنة', <CloudSyncSettingsCard />)}
+            {section('einvoice', 'الفاتورة الإلكترونية', <EInvoiceSettingsCard />)}
+            {section('legal', 'الترخيص والقانوني', (
+              <>
+                <LicenseCertificateCard />
+                <PrivacyPolicyCard />
+                <EulaCard />
+              </>
+            ))}
+          </main>
+
+          {/* Receipt preview is only relevant to sectors that use POS receipts. */}
+          {!isLawFirm && (
+            <aside className="stg-glass stg-preview" aria-label="معاينة الفاتورة">
+              <div className="stg-preview__head">
+                <span>معاينة حيّة للفاتورة</span>
+                <span className="stg-preview__size">{paper}</span>
+              </div>
+              <div className="stg-paper">
+                <div className="stg-paper__top">
+                  {formData.store_logo && <img className="stg-paper__logo" src={formData.store_logo} alt="" />}
+                  <div className="stg-paper__name">{formData.store_name || 'اسم المحل التجاري'}</div>
+                  {formData.store_tagline && <div className="stg-paper__muted">{formData.store_tagline}</div>}
+                  {(formData.store_phone || formData.store_address) && (
+                    <div className="stg-paper__muted" style={{ marginTop: '4px' }}>
+                      {[formData.store_phone, formData.store_address].filter(Boolean).join(' · ')}
                     </div>
                   )}
-                </Modal>
-              )}
-            </div>
-          </div>
-
-          {/* Card 2: Contact and receipt policy */}
-          <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '24px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ fontSize: '18px', fontWeight: '800', color: '#1E293B', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>{isLawFirm ? '📇' : '🧾'}</span>
-              {isLawFirm ? 'بيانات التواصل والعنوان' : 'بيانات الاتصال وسياسة الفاتورة'}
-            </h3>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <div className="form-group">
-                <label className="form-label">رقم الهاتف / واتساب</label>
-                <input
-                  type="text"
-                  name="store_phone"
-                  className="form-input"
-                  placeholder="مثال: 01012345678"
-                  value={formData.store_phone}
-                  onChange={handleChange}
-                />
+                </div>
+                <div className="stg-paper__meta"><span>فاتورة #1042</span><span>{new Date().toLocaleDateString('ar-EG')}</span></div>
+                <div className="stg-paper__lines">
+                  <div className="stg-paper__line"><span>قميص كاجوال (L - أزرق)</span><b>350.00</b></div>
+                  <div className="stg-paper__line"><span>بنطلون جينز (32 - أسود)</span><b>450.00</b></div>
+                </div>
+                <div className="stg-paper__total"><span>الإجمالي</span><span>800.00 ج.م</span></div>
+                <div className="stg-paper__foot">{formData.receipt_footer || 'شكراً لزيارتكم!'}</div>
+                <div className="stg-paper__code">|||| || ||||| |||| |||</div>
               </div>
-
-              <div className="form-group">
-                <label className="form-label">العنوان بالتفصيل</label>
-                <input
-                  type="text"
-                  name="store_address"
-                  className="form-input"
-                  placeholder="مثال: شارع الجمهورية - أمام مول النصر"
-                  value={formData.store_address}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-
-            {!isLawFirm && (
-              <div className="form-group" style={{ marginTop: '12px' }}>
-                <label className="form-label">تذييل الفاتورة وسياسة الاسترجاع والاستبدال</label>
-                <textarea
-                  name="receipt_footer"
-                  className="form-input"
-                  rows="3"
-                  placeholder="الاستبدال والاسترجاع خلال 14 يوماً مع إحضار أصل الفاتورة..."
-                  value={formData.receipt_footer}
-                  onChange={handleChange}
-                />
-                <span className="form-helper">تظهر هذه الرسالة أسفل كل إيصال مطبوع للزبون.</span>
-              </div>
-            )}
-          </div>
-
-          {!isLawFirm && <AddonsSettingsCard />}
-          {configuration?.profile?.key === 'cafe_restaurant' && <RestaurantSettingsCard />}
-          {!isLawFirm && <LoyaltySettingsCard />}
-          {!isLawFirm && <ReturnPolicySettingsCard />}
-          <ExternalBackupCard />
-          <LicenseCertificateCard />
-          <CloudSyncSettingsCard />
-          <EInvoiceSettingsCard />
-          <PrivacyPolicyCard />
-          <EulaCard />
-
-          {/* Card 3: النسخ الاحتياطي والأمان */}
-          <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '24px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ fontSize: '18px', fontWeight: '800', color: '#1E293B', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🛡️</span> النسخ الاحتياطي وأمان البيانات
-            </h3>
-            <p style={{ color: '#64748B', fontSize: '13px', margin: '0 0 16px 0' }}>
-              {isLawFirm
-                ? 'احمِ بيانات القضايا والموكلين والمستندات بأخذ نسخ احتياطية دورية.'
-                : 'احمِ بيانات المبيعات والمخزون وحسابات الموردين والعملاء بأخذ نسخ احتياطية دورية وحفظها على فلاشة ميموري.'}
-            </p>
-
-            <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={handleBackup}
-                disabled={backupLoading}
-                style={{
-                  padding: '12px 20px',
-                  fontWeight: '700',
-                  fontSize: '14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: '#F0FDF4',
-                  borderColor: '#86EFAC',
-                  color: '#166534',
-                }}
-              >
-                <span>💾</span>
-                {backupLoading ? 'جاري التصدير...' : 'تصدير نسخة احتياطية (.db)'}
-              </button>
-
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={handleRestore}
-                disabled={restoreLoading}
-                style={{
-                  padding: '12px 20px',
-                  fontWeight: '700',
-                  fontSize: '14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: '#FEF2F2',
-                  borderColor: '#FECACA',
-                  color: '#991B1B',
-                }}
-              >
-                <span>🔄</span>
-                {restoreLoading ? 'جاري الاستعادة...' : 'استعادة من نسخة سابقة'}
-              </button>
-            </div>
-          </div>
-
+              <p className="stg-preview__note">المعاينة بتتغيّر مع كل تعديل في الهوية والتذييل</p>
+            </aside>
+          )}
         </div>
-
-        {/* Receipt preview is only relevant to sectors that use POS receipts. */}
-        {!isLawFirm && <div style={{ position: 'sticky', top: '24px' }}>
-          <div style={{
-            background: '#1E293B',
-            borderRadius: '20px',
-            padding: '20px',
-            boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-            border: '1px solid #334155',
-            color: '#F8FAFC'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '18px' }}>🧾</span>
-                <span style={{ fontWeight: '800', fontSize: '15px' }}>معاينة حية لشكل الفاتورة</span>
-              </div>
-              <span style={{
-                fontSize: '11px',
-                background: '#0F172A',
-                padding: '3px 8px',
-                borderRadius: '6px',
-                color: '#94A3B8',
-                fontWeight: '700'
-              }}>
-                80mm
-              </span>
-            </div>
-
-            {/* Receipt Simulation Paper */}
-            <div style={{
-              background: '#FFFFFF',
-              color: '#000000',
-              borderRadius: '10px',
-              padding: '18px 14px',
-              boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
-              fontFamily: 'monospace',
-              fontSize: '12px',
-              lineHeight: '1.4'
-            }}>
-              {/* Header */}
-              <div style={{ textAlign: 'center', borderBottom: '1px dashed #94A3B8', paddingBottom: '10px', marginBottom: '10px' }}>
-                {formData.store_logo && (
-                  <div style={{ marginBottom: '8px' }}>
-                    <img src={formData.store_logo} alt="Logo" style={{ maxHeight: '45px', maxWidth: '120px', objectFit: 'contain' }} />
-                  </div>
-                )}
-                <div style={{ fontWeight: '900', fontSize: '16px', fontFamily: 'Cairo, sans-serif' }}>
-                  {formData.store_name || 'اسم المحل التجاري'}
-                </div>
-                {formData.store_tagline && (
-                  <div style={{ fontSize: '11px', color: '#475569', fontFamily: 'Cairo, sans-serif' }}>
-                    {formData.store_tagline}
-                  </div>
-                )}
-                {formData.store_phone && (
-                  <div style={{ fontSize: '11px', marginTop: '2px' }}>
-                    📞 {formData.store_phone}
-                  </div>
-                )}
-                {formData.store_address && (
-                  <div style={{ fontSize: '10.5px', color: '#334155', fontFamily: 'Cairo, sans-serif', marginTop: '1px' }}>
-                    📍 {formData.store_address}
-                  </div>
-                )}
-                <div style={{ fontSize: '10.5px', marginTop: '6px', color: '#64748B' }}>
-                  فاتورة #1042 • {new Date().toLocaleDateString('ar-EG')}
-                </div>
-                <div style={{ fontSize: '10px', color: '#64748B' }}>
-                  الكاشير: أحمد (وردية #3)
-                </div>
-              </div>
-
-              {/* Sample Items Table */}
-              <div style={{ borderBottom: '1px dashed #94A3B8', paddingBottom: '8px', marginBottom: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '11px', borderBottom: '1px solid #E2E8F0', paddingBottom: '4px' }}>
-                  <span>الصنف</span>
-                  <span>الكمية</span>
-                  <span>السعر</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginTop: '6px' }}>
-                  <span>قميص كاجوال (L - أزرق)</span>
-                  <span>1</span>
-                  <span>350.00</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginTop: '4px' }}>
-                  <span>بنطلون جينز (32 - أسود)</span>
-                  <span>1</span>
-                  <span>450.00</span>
-                </div>
-              </div>
-
-              {/* Totals */}
-              <div style={{ borderBottom: '1px dashed #94A3B8', paddingBottom: '8px', marginBottom: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '900', fontSize: '14px', fontFamily: 'Cairo, sans-serif' }}>
-                  <span>الإجمالي المطلوب:</span>
-                  <span>800.00 ج.م</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569', marginTop: '2px' }}>
-                  <span>طريقة الدفع:</span>
-                  <span>نقدي (كاش)</span>
-                </div>
-              </div>
-
-              {/* Footer Policy & Barcode */}
-              <div style={{ textAlign: 'center', paddingTop: '4px' }}>
-                <p style={{ fontSize: '10.5px', fontFamily: 'Cairo, sans-serif', color: '#334155', margin: '4px 0 8px 0', whiteSpace: 'pre-wrap' }}>
-                  {formData.receipt_footer || 'شكراً لزيارتكم!'}
-                </p>
-
-                <div style={{
-                  background: '#F1F5F9',
-                  padding: '6px',
-                  borderRadius: '4px',
-                  fontSize: '11px',
-                  letterSpacing: '3px',
-                  fontWeight: 'bold',
-                  border: '1px solid #E2E8F0'
-                }}>
-                  |||| || ||||| |||| |||
-                  <div style={{ fontSize: '9px', letterSpacing: 'normal', color: '#64748B' }}>SALE-1042</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Note on FOX.CLOUD Engine */}
-            <div style={{ marginTop: '16px', textAlign: 'center', fontSize: '11.5px', color: '#94A3B8' }}>
-              <span>⚡ نظام ERP متكامل متعدد القطاعات · </span>
-              <strong style={{ color: '#60A5FA' }}>foxcloud POS</strong>
-            </div>
-          </div>
-        </div>}
-
       </div>
+
+      {keyPrompt && <RestoreKeyPrompt onSubmit={restoreWithKey} onCancel={() => setKeyPrompt(null)} />}
+
+      {backupError && (
+        <Modal
+          title="فشل النسخ الاحتياطي"
+          onClose={() => setBackupError(null)}
+          actions={(
+            <>
+              <button type="button" className="secondary-btn" onClick={() => setBackupError(null)}>إغلاق</button>
+              <button type="button" className="primary-btn" onClick={retryBackup} disabled={backupLoading}>
+                {backupLoading ? 'جاري المحاولة...' : 'إعادة المحاولة'}
+              </button>
+            </>
+          )}
+        >
+          <p style={{ margin: '0 0 12px 0', fontWeight: '600', color: 'var(--color-danger)' }}>{backupError}</p>
+          {(backupError.includes('full') || backupError.includes('ممتلئ')) && (
+            <p style={{ lineHeight: 1.6 }}>
+              مساحة القرص (C:) ممتلئة تقريباً. عند فتح نافذة الحفظ اختر القرص (D:) أو فلاشة USB خارجية.
+            </p>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

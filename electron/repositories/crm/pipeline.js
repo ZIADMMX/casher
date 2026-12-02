@@ -4,7 +4,9 @@ const { recordAudit } = require('./audit');
 
 function getPipelineStages() {
   return db.prepare(`
-    SELECT stage.*, COUNT(opportunity.id) AS opportunity_count
+    SELECT stage.*, COUNT(opportunity.id) AS opportunity_count,
+      COALESCE(SUM(opportunity.expected_value), 0) AS total_value,
+      COALESCE(SUM(opportunity.expected_value * opportunity.probability / 100.0), 0) AS forecast_value
     FROM crm_pipeline_stages stage
     LEFT JOIN crm_opportunities opportunity ON opportunity.pipeline_stage_id = stage.id
     GROUP BY stage.id

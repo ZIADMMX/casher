@@ -1,3 +1,5 @@
+const originalUserDataDir = process.env.FOX_USER_DATA_DIR;
+process.env.FOX_USER_DATA_DIR = ':memory:';
 jest.mock('../../electron/database/db', () => {
   const Database = require('better-sqlite3');
   const db = new Database(':memory:');
@@ -14,6 +16,9 @@ const casesRepository = require('../../electron/repositories/cases.repository');
 const customersRepository = require('../../electron/repositories/customers.repository');
 const casesService = require('../../electron/services/cases.service');
 const NotificationsService = require('../../electron/services/notifications.service');
+const { ensureLegalPractice } = require('../../electron/database/migrations/legalPractice');
+if (originalUserDataDir === undefined) delete process.env.FOX_USER_DATA_DIR;
+else process.env.FOX_USER_DATA_DIR = originalUserDataDir;
 
 function createSchema() {
   db.exec(`
@@ -31,7 +36,8 @@ function createSchema() {
       name TEXT NOT NULL,
       phone TEXT,
       email TEXT,
-      legal_profile TEXT
+      legal_profile TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1
     );
     CREATE TABLE customer_power_of_attorneys (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,6 +75,7 @@ function createSchema() {
       notes TEXT,
       verdict_result TEXT,
       verdict_date TEXT,
+      is_confidential INTEGER NOT NULL DEFAULT 0,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (client_id) REFERENCES customers(id),
@@ -169,6 +176,7 @@ function createSchema() {
       FOREIGN KEY (lawyer_id) REFERENCES users(id)
     );
   `);
+  ensureLegalPractice(db);
   db.prepare('INSERT INTO users (id, username, full_name, is_active) VALUES (1, ?, ?, 1), (2, ?, ?, 0)')
     .run('lawyer', 'محامي نشط', 'inactive', 'محامي غير نشط');
   db.prepare('INSERT INTO customers (id, name) VALUES (1, ?)').run('عميل');
@@ -186,6 +194,9 @@ describe('cases repository updates', () => {
   afterEach(() => {
     NotificationsService.notify.mockClear();
     db.exec(`
+      DROP TABLE legal_fee_invoice_lines;
+      DROP TABLE legal_fee_invoices;
+      DROP TABLE client_trust_transactions;
       DROP TABLE lawyer_time_logs;
       DROP TABLE case_financials;
       DROP TABLE case_document_versions;
@@ -634,6 +645,8 @@ describe('cases repository updates', () => {
   });
 
   test('keeps the case paid total in sync when fee payments are edited or deleted', () => {
+    // turning the payment into a client-paid court fee needs client money held in the trust account
+    casesRepository.createFinancial({ case_id: 1, type: 'retainer_deposit', amount: 500 });
     const payment = casesRepository.createFinancial({
       case_id: 1,
       type: 'fee_payment',

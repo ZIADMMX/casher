@@ -13,6 +13,13 @@ const OUTCOMES = [
   ['not_held', 'لم تنعقد'],
 ];
 
+// The kind of judgment decides how long the appeal period is; the deadline is opened automatically with the judgment.
+const JUDGMENT_KINDS = [
+  ['ordinary', 'حكم عادي', 'الميعاد حسب نوع القضية (٤٠ يومًا مدني، ١٠ أيام جنح، ٦٠ يومًا إداري)'],
+  ['summary', 'حكم مستعجل', 'الميعاد ١٥ يومًا'],
+  ['appellate', 'حكم استئنافي (طعن بالنقض)', 'الميعاد ٦٠ يومًا'],
+];
+
 const VERDICT_RESULTS = [
   ['favorable', 'لصالح الموكل'],
   ['partial', 'لصالحه جزئيًا'],
@@ -82,6 +89,7 @@ export default function SessionOutcomeModal({ session, onClose, onSaved }) {
   const [preparation, setPreparation] = useState('');
   const [decision, setDecision] = useState('');
   const [verdictResult, setVerdictResult] = useState('');
+  const [judgmentKind, setJudgmentKind] = useState('ordinary');
   const [expenses, setExpenses] = useState([{ ...EMPTY_EXPENSE }]);
 
   useEffect(() => {
@@ -143,6 +151,7 @@ export default function SessionOutcomeModal({ session, onClose, onSaved }) {
         preparation: preparation.trim() || null,
         decision: decision.trim() || null,
         verdict_result: outcome === 'judged' ? verdictResult : null,
+        judgment_kind: outcome === 'judged' ? judgmentKind : null,
         expenses: expenses
           .filter((row) => Number(row.amount) > 0)
           .map((row) => ({
@@ -219,6 +228,13 @@ export default function SessionOutcomeModal({ session, onClose, onSaved }) {
                       </button>
                     ))}
                   </div>
+                  <label className="so-field">
+                    <span>نوع الحكم (لحساب ميعاد الطعن)</span>
+                    <select value={judgmentKind} onChange={(e) => setJudgmentKind(e.target.value)}>
+                      {JUDGMENT_KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                    <small>{JUDGMENT_KINDS.find(([key]) => key === judgmentKind)[2]}. يُفتح ميعاد الطعن تلقائيًا في مهام القضية مع تنبيه قبل آخر يوم.</small>
+                  </label>
                 </fieldset>
               )}
 

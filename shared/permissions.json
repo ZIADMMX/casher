@@ -158,8 +158,8 @@
     "moduleName": "القضايا والمحاكم",
     "moduleKey": "cases",
     "description": "ملفات القضايا",
-    "permissions": ["cases.view", "cases.manage", "cases.delete"],
-    "labels": { "cases.view": "عرض القضايا", "cases.manage": "إدارة القضايا والجلسات", "cases.delete": "حذف قضية" },
-    "sensitive": ["cases.delete"]
+    "permissions": ["cases.view", "cases.view_all", "cases.manage", "cases.delete"],
+    "labels": { "cases.view": "عرض قضاياه فقط", "cases.view_all": "عرض كل قضايا المكتب (بما فيها السرية)", "cases.manage": "إدارة القضايا والجلسات", "cases.delete": "حذف قضية" },
+    "sensitive": ["cases.delete", "cases.view_all"]
   }
 ]

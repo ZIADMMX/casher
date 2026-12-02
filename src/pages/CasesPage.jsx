@@ -71,6 +71,7 @@ function getEmptyCaseForm(currentUserId = '') {
     power_of_attorney_num: '',
     status: 'active',
     notes: '',
+    is_confidential: false,
   };
 }
 
@@ -99,7 +100,7 @@ export default function CasesPage({
 
   // Modals
   const [selectedCaseId, setSelectedCaseId] = useState(null);
-  const [selectedCaseTab, setSelectedCaseTab] = useState('details');
+  const [selectedCaseTab, setSelectedCaseTab] = useState('timeline');
   const [showDocketModal, setShowDocketModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingCaseId, setEditingCaseId] = useState(null);
@@ -205,11 +206,18 @@ export default function CasesPage({
         ...caseData,
         ...(!editingCaseId ? { paid_amount: initialPayment } : {}),
         assigned_lawyer_id: createForm.assigned_lawyer_id || null,
+        is_confidential: !!createForm.is_confidential,
       };
-      if (editingCaseId) {
-        await legalApi.updateCase(editingCaseId, payload);
-      } else {
-        await legalApi.createCase(payload);
+      const save = (data) => (editingCaseId ? legalApi.updateCase(editingCaseId, data) : legalApi.createCase(data));
+      try {
+        await save(payload);
+      } catch (err) {
+        // The office is on both sides of a dispute: a lawyer must say yes knowingly before the file opens.
+        const clash = String(err.message || '').match(/تضارب مصالح:.*/);
+        if (!clash || !window.confirm(`${clash[0]}
+
+هل تريد المتابعة رغم التضارب؟`)) throw err;
+        await save({ ...payload, conflict_acknowledged: true });
       }
       closeCaseForm();
       setCreateForm(getEmptyCaseForm(currentUser?.id));
@@ -236,6 +244,7 @@ export default function CasesPage({
         contract_amount: String(legalCase.contract_amount ?? ''),
         paid_amount: String(legalCase.paid_amount ?? ''),
         hourly_rate: String(legalCase.hourly_rate ?? ''),
+        is_confidential: !!legalCase.is_confidential,
       });
       setShowCreateModal(true);
     } catch (err) {
@@ -261,7 +270,7 @@ export default function CasesPage({
     setShowCreateModal(true);
   };
   const openCase = (id, tab) => {
-    setSelectedCaseTab(tab);
+    setSelectedCaseTab(tab || 'timeline');
     setSelectedCaseId(id);
   };
 
@@ -403,7 +412,7 @@ export default function CasesPage({
                   return (
                     <tr key={c.id}>
                       <td>
-                        <strong className="legal-cases-number">{c.case_number}</strong>
+                        <strong className="legal-cases-number">{c.case_number}{c.is_confidential ? <span className="legal-confidential-badge" title="قضية سرية: تظهر للمحامي المسؤول ولمن يملك صلاحية عرض كل القضايا فقط">🔒 سرية</span> : null}</strong>
                         <span className="legal-cases-sub">{CASE_TYPES.find((t) => t.key === c.case_type)?.label || c.case_type}</span>
                       </td>
                       <td>

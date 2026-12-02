@@ -1,0 +1,33 @@
+// Seals, with the legal key, every sensitive value that is plain or was sealed by the vault itself (an older format).
+// Safe to run on every start: values already sealed with the legal key are skipped.
+const { db } = require('../../database/db');
+const { transactionOf } = require('../../database/transaction');
+const { sealField, sealProfileJson, isCurrent } = require('../../security/fieldCrypto');
+
+const needsSeal = (value) => Boolean(value) && !isCurrent(value);
+
+function sealExistingLegalFields() {
+  let sealed = 0;
+  transactionOf(db).wrap(() => {
+    for (const row of db.prepare('SELECT id, power_of_attorney_num, notes FROM legal_cases').all()) {
+      if (!needsSeal(row.power_of_attorney_num) && !needsSeal(row.notes)) continue;
+      db.prepare('UPDATE legal_cases SET power_of_attorney_num = ?, notes = ? WHERE id = ?')
+        .run(sealField(row.power_of_attorney_num), sealField(row.notes), row.id);
+      sealed += 1;
+    }
+    for (const row of db.prepare('SELECT id, number FROM customer_power_of_attorneys').all()) {
+      if (!needsSeal(row.number)) continue;
+      db.prepare('UPDATE customer_power_of_attorneys SET number = ? WHERE id = ?').run(sealField(row.number), row.id);
+      sealed += 1;
+    }
+    for (const row of db.prepare("SELECT id, legal_profile FROM customers WHERE legal_profile LIKE '%national_id%'").all()) {
+      const next = sealProfileJson(row.legal_profile);
+      if (next === row.legal_profile) continue;
+      db.prepare('UPDATE customers SET legal_profile = ? WHERE id = ?').run(next, row.id);
+      sealed += 1;
+    }
+  })();
+  return sealed;
+}
+
+module.exports = { sealExistingLegalFields };

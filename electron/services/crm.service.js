@@ -234,6 +234,7 @@ module.exports = {
   getUnifiedTimeline,
   createOpportunity,
   getAllOpportunities,
+  getCrmReport: () => require('../repositories/crm/reports').getCrmReport(),
   updateOpportunityStage,
   updateCustomerRatingAndTier,
   checkDueReminders,

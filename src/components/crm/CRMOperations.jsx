@@ -371,7 +371,7 @@ function CRMOperations({ section, crmTabs = null }) {
       const result = await crmApi.importCRMLeads();
       if (!result.canceled) {
         await loadLeads();
-        setMessage(`تم استيراد ${result.imported} سجل وتخطي ${result.skipped} سجل.`);
+        setMessage(`تم استيراد ${result.imported} سجل، وتخطي ${result.skipped} فيه أخطاء و${result.duplicates || 0} مكرر.`);
         if (result.errors?.length) {
           setError(result.errors.slice(0, 5).map((item) => `السطر ${item.row}: ${item.message}`).join(' | '));
         }

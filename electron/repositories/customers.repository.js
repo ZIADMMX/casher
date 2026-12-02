@@ -1,5 +1,9 @@
 const { db } = require('../database/db');
 
+const { sealField, openField, sealProfileJson, openCustomer } = require('../security/fieldCrypto');
+
+const openMandate = (row) => (row ? { ...row, number: openField(row.number) } : row);
+
 function create({ name, phone, email, companyId, leadSource, emailConsent, smsConsent, whatsappConsent }) {
   const columns = new Set(db.prepare('PRAGMA table_info(customers)').all().map((column) => column.name));
   if (!columns.has('company_id')) {
@@ -42,7 +46,7 @@ function getAll() {
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'crm_companies'"
   ).get();
   if (!columns.has('company_id') || !companiesTable) {
-    return db.prepare('SELECT * FROM customers WHERE is_active = 1 ORDER BY created_at DESC').all();
+    return db.prepare('SELECT * FROM customers WHERE is_active = 1 ORDER BY created_at DESC').all().map(openCustomer);
   }
   return db.prepare(`
     SELECT customer.*, company.name AS company_name
@@ -50,11 +54,11 @@ function getAll() {
     LEFT JOIN crm_companies company ON company.id = customer.company_id
     WHERE customer.is_active = 1
     ORDER BY customer.created_at DESC
-  `).all();
+  `).all().map(openCustomer);
 }
 
 function getById(id) {
-  return db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+  return openCustomer(db.prepare('SELECT * FROM customers WHERE id = ?').get(id));
 }
 
 function getPowerOfAttorneys(customerId) {
@@ -64,11 +68,11 @@ function getPowerOfAttorneys(customerId) {
     LEFT JOIN users user ON user.id = mandate.created_by
     WHERE mandate.customer_id = ?
     ORDER BY mandate.issued_at DESC, mandate.id DESC
-  `).all(customerId);
+  `).all(customerId).map(openMandate);
 }
 
 function getPowerOfAttorneyById(id) {
-  return db.prepare('SELECT * FROM customer_power_of_attorneys WHERE id = ?').get(id);
+  return openMandate(db.prepare('SELECT * FROM customer_power_of_attorneys WHERE id = ?').get(id));
 }
 
 function createPowerOfAttorney(data) {
@@ -78,14 +82,14 @@ function createPowerOfAttorney(data) {
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
     data.customer_id,
-    data.number,
+    sealField(data.number),
     data.issued_at,
     data.scope,
     data.expires_at || null,
     data.notes || null,
     data.created_by || null
   );
-  return db.prepare('SELECT * FROM customer_power_of_attorneys WHERE id = ?').get(result.lastInsertRowid);
+  return openMandate(db.prepare('SELECT * FROM customer_power_of_attorneys WHERE id = ?').get(result.lastInsertRowid));
 }
 
 function updatePowerOfAttorney(id, data) {
@@ -98,9 +102,9 @@ function updatePowerOfAttorney(id, data) {
       UPDATE customer_power_of_attorneys
       SET ${assignments.join(', ')}
       WHERE id = ?
-    `).run(...entries.map((column) => data[column] || null), id);
+    `).run(...entries.map((column) => (column === 'number' ? sealField(data[column]) : data[column]) || null), id);
   }
-  return db.prepare('SELECT * FROM customer_power_of_attorneys WHERE id = ?').get(id);
+  return openMandate(db.prepare('SELECT * FROM customer_power_of_attorneys WHERE id = ?').get(id));
 }
 
 function deletePowerOfAttorney(id) {
@@ -109,7 +113,7 @@ function deletePowerOfAttorney(id) {
 
 function getByPhone(phone) {
   if (!phone) return null;
-  return db.prepare('SELECT * FROM customers WHERE phone = ? AND is_active = 1').get(phone);
+  return openCustomer(db.prepare('SELECT * FROM customers WHERE phone = ? AND is_active = 1').get(phone));
 }
 
 function countAll() {
@@ -203,7 +207,7 @@ function getRecentSales(customerId, limit = 10) {
 }
 
 function updateLegalProfile(id, profileJson) {
-  return db.prepare('UPDATE customers SET legal_profile = ? WHERE id = ?').run(profileJson, id).changes;
+  return db.prepare('UPDATE customers SET legal_profile = ? WHERE id = ?').run(sealProfileJson(profileJson), id).changes;
 }
 
 module.exports = {

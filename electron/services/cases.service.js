@@ -1,4 +1,5 @@
-const { localTimestamp } = require('../utils/localDate');
+const { localTimestamp, addDaysIso } = require('../utils/localDate');
+const LegalIntelligenceEngine = require('./intelligence/LegalIntelligenceEngine');
 const casesRepo = require('../repositories/cases.repository');
 const caseDocumentsService = require('./caseDocuments.service');
 const NotificationsService = require('./notifications.service');
@@ -60,7 +61,25 @@ function createCase(data) {
     throw new Error('الدفعة المقدمة أكبر من إجمالي أتعاب العقد');
   }
 
+  assertNoConflict(data);
   return casesRepo.createCase(data);
+}
+
+// Opening a file against a current or former client (or for someone the office is already against) needs a conscious yes.
+function checkConflicts(data = {}) {
+  return casesRepo.findConflicts({
+    client_id: data.client_id,
+    opponent_name: data.opponent_name,
+    exclude_case_id: data.exclude_case_id || null,
+  });
+}
+
+function assertNoConflict(data, excludeCaseId = null) {
+  if (data.conflict_acknowledged === true) return;
+  const conflicts = checkConflicts({ ...data, exclude_case_id: excludeCaseId });
+  if (conflicts.length > 0) {
+    throw new Error(`تضارب مصالح: ${casesRepo.describeConflicts(conflicts)}. راجع المحامي المسؤول ثم أكّد المتابعة.`);
+  }
 }
 
 function updateCase(id, data) {
@@ -90,7 +109,20 @@ function updateCase(id, data) {
   if (Object.hasOwn(data, 'court_id') && data.court_id && !isCourtId(data.court_id)) {
     throw new Error('معرّف المحكمة غير صالح');
   }
-  const updated = casesRepo.updateCase(id, data);
+  const current = casesRepo.getCaseById(id);
+  if (!current) throw new Error('ملف القضية غير موجود');
+  // The edit form sends every field every time: only a change of the parties reopens the conflict question.
+  const partiesChanged = (Object.hasOwn(data, 'client_id') && Number(data.client_id) !== Number(current.client_id))
+    || (Object.hasOwn(data, 'opponent_name') && String(data.opponent_name).trim() !== String(current.opponent_name).trim());
+  if (partiesChanged) {
+    assertNoConflict({
+      client_id: Object.hasOwn(data, 'client_id') ? data.client_id : current.client_id,
+      opponent_name: Object.hasOwn(data, 'opponent_name') ? data.opponent_name : current.opponent_name,
+      conflict_acknowledged: data.conflict_acknowledged,
+    }, Number(id));
+  }
+  const { conflict_acknowledged: _ack, ...changes } = data;
+  const updated = casesRepo.updateCase(id, changes);
   if (!updated) throw new Error('ملف القضية غير موجود');
   return updated;
 }
@@ -104,8 +136,8 @@ function getCaseStatusCounts(filters) {
   return casesRepo.getCaseStatusCounts(filters || {});
 }
 
-function getCasesSummaryStats() {
-  return casesRepo.getCasesSummaryStats();
+function getCasesSummaryStats(visibleTo = null) {
+  return casesRepo.getCasesSummaryStats(visibleTo);
 }
 
 function getCasesByClientId(clientId) {
@@ -274,7 +306,7 @@ function setLegalClientArchived(customerId, archived) {
   return { success: true, archived: Boolean(archived) };
 }
 
-function getLegalClientsOverview(date) {
+function getLegalClientsOverview(date, visibleTo = null) {
   const now = new Date();
   const targetDate = date || [
     now.getFullYear(),
@@ -284,10 +316,10 @@ function getLegalClientsOverview(date) {
   if (!isValidDate(targetDate)) {
     throw new Error('تاريخ قائمة الموكلين غير صالح');
   }
-  return casesRepo.getLegalClientsOverview(targetDate);
+  return casesRepo.getLegalClientsOverview(targetDate, visibleTo);
 }
 
-function getLawFirmDashboard(date) {
+function getLawFirmDashboard(date, visibleTo = null) {
   const now = new Date();
   const targetDate = date || [
     now.getFullYear(),
@@ -312,7 +344,7 @@ function getLawFirmDashboard(date) {
     String(end.getMonth() + 1).padStart(2, '0'),
     String(end.getDate()).padStart(2, '0'),
   ].join('-');
-  return casesRepo.getLawFirmDashboard(targetDate, nextWeekEndDate);
+  return casesRepo.getLawFirmDashboard(targetDate, nextWeekEndDate, visibleTo);
 }
 
 // ==========================================
@@ -397,6 +429,8 @@ function recordSessionOutcome(sessionId, data = {}, userSession = {}) {
     throw new Error('حدد نتيجة الحكم بالنسبة للموكل');
   }
 
+  const appealDeadline = data.outcome === 'judged' ? planAppealDeadline(Number(sessionId), data.judgment_kind) : null;
+
   const summary = typeof data.decision === 'string' ? data.decision.trim() : '';
   const reason = typeof data.next_session_reason === 'string' ? data.next_session_reason.trim() : '';
 
@@ -422,8 +456,38 @@ function recordSessionOutcome(sessionId, data = {}, userSession = {}) {
     preparation_due_at: preparation ? preparationDueDate(nextDate) : null,
     expenses,
     verdict_result: verdictResult,
+    appeal_deadline: appealDeadline,
     user_id: userSession?.id || null,
   });
+}
+
+const JUDGMENT_KINDS = { ordinary: 'حكم عادي', summary: 'حكم مستعجل', appellate: 'حكم استئنافي (طعن بالنقض)' };
+const legalEngine = new LegalIntelligenceEngine();
+
+/**
+ * The appeal period for a judgment: days by case type and judgment kind, counted from the day after the judgment.
+ * The deadline stays on the last day itself; when that day is a court weekend or a recorded holiday the next working day is named
+ * in the description, never used in place of it.
+ */
+function planAppealDeadline(sessionId, judgmentKind) {
+  const kind = Object.hasOwn(JUDGMENT_KINDS, judgmentKind) ? judgmentKind : 'ordinary';
+  const session = casesRepo.getSessionById(sessionId);
+  if (!session) return null;
+  const legalCase = casesRepo.getCaseById(session.case_id);
+  const start = String(session.session_date).slice(0, 10);
+  const days = legalEngine.getStatutoryLimitDays(legalCase?.case_type, kind);
+  const lastDay = addDaysIso(start, days);
+  const extension = legalEngine.findExtension(lastDay);
+  const warnDays = days <= 15 ? 3 : 7;
+  const reminder = new Date(`${addDaysIso(lastDay, -warnDays)}T09:00:00`);
+  return {
+    start,
+    days,
+    title: `ميعاد الطعن (${days} يوم) — ${JUDGMENT_KINDS[kind]}`,
+    description: `${JUDGMENT_KINDS[kind]} صدر في ${start}؛ الميعاد ${days} يوماً من اليوم التالي، وآخر يوم ${lastDay}.${extension ? ` آخر يوم يوافق ${extension.reason} وقد يمتد قانوناً إلى ${extension.date}، والتنبيه على ${lastDay} احتياطاً.` : ''}`,
+    due_at: computeDeadlineDueAt(start, days),
+    reminder_at: reminder > new Date() ? localTimestamp(reminder) : null,
+  };
 }
 
 // Two days before the hearing, so the task shows up on the day page in time.
@@ -784,7 +848,93 @@ function updateTimeLog(id, data) {
   return updated;
 }
 
+// ==========================================
+// 6. أمانات الموكلين (حساب منفصل عن أموال المكتب) وفواتير الأتعاب
+// ==========================================
+
+const positiveId = (value, message) => {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error(message);
+  return id;
+};
+
+function getTrustAccount(customerId) {
+  return casesRepo.getTrustAccount(positiveId(customerId, 'معرف الموكل غير صالح'));
+}
+
+function withdrawTrust(data, userId) {
+  const customerId = positiveId(data?.customer_id, 'معرف الموكل غير صالح');
+  if (!['fees_transfer', 'refund'].includes(data.kind)) throw new Error('نوع السحب من الأمانة غير صحيح');
+  if (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) throw new Error('المبلغ يجب أن يكون أكبر من الصفر');
+  return casesRepo.withdrawTrust({
+    customer_id: customerId,
+    case_id: data.case_id ? positiveId(data.case_id, 'معرف القضية غير صالح') : null,
+    kind: data.kind,
+    amount: Number(data.amount),
+    description: typeof data.description === 'string' ? data.description.trim() || null : null,
+    invoice_id: data.invoice_id ? positiveId(data.invoice_id, 'معرف الفاتورة غير صالح') : null,
+    user_id: userId || null,
+  });
+}
+
+function getUnbilledForCase(caseId) {
+  return casesRepo.unbilledForCase(positiveId(caseId, 'معرف القضية غير صالح'));
+}
+
+function getFeeInvoices(caseId) {
+  return casesRepo.getFeeInvoicesByCase(positiveId(caseId, 'معرف القضية غير صالح'));
+}
+
+function getFeeInvoice(id) {
+  const invoice = casesRepo.getFeeInvoice(positiveId(id, 'معرف الفاتورة غير صالح'));
+  if (!invoice) throw new Error('الفاتورة غير موجودة');
+  return invoice;
+}
+
+function createFeeInvoice(data, userId) {
+  const caseId = positiveId(data?.case_id, 'معرف القضية غير صالح');
+  const vatRate = Number(data.vat_rate ?? 0);
+  if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) throw new Error('نسبة الضريبة غير صالحة');
+  const invoice = casesRepo.createFeeInvoice({
+    case_id: caseId,
+    time_log_ids: Array.isArray(data.time_log_ids) ? data.time_log_ids : [],
+    expense_ids: Array.isArray(data.expense_ids) ? data.expense_ids : [],
+    fee: data.fee || null,
+    vat_rate: vatRate,
+    notes: typeof data.notes === 'string' ? data.notes.trim() || null : null,
+    user_id: userId || null,
+  });
+  // The tax authority queue never blocks issuing the invoice itself.
+  require('./einvoice').enqueueFeeInvoice(invoice.id);
+  return casesRepo.getFeeInvoice(invoice.id);
+}
+
+function voidFeeInvoice(id) {
+  return casesRepo.voidFeeInvoice(positiveId(id, 'معرف الفاتورة غير صالح'));
+}
+
+function sendFeeInvoiceToEta(id) {
+  const invoiceId = positiveId(id, 'معرف الفاتورة غير صالح');
+  const queued = require('./einvoice').enqueueFeeInvoice(invoiceId);
+  if (!queued) throw new Error('تعذر تجهيز الفاتورة للمصلحة: تأكد من تفعيل الفاتورة الإلكترونية واكتمال إعداداتها، وأن بالفاتورة بنود أتعاب');
+  return casesRepo.getFeeInvoice(invoiceId);
+}
+
+function searchLegal(query, visibleTo = null) {
+  return casesRepo.searchLegal(String(query || ''), visibleTo);
+}
+
 module.exports = {
+  checkConflicts,
+  getTrustAccount,
+  withdrawTrust,
+  getUnbilledForCase,
+  getFeeInvoices,
+  getFeeInvoice,
+  createFeeInvoice,
+  voidFeeInvoice,
+  sendFeeInvoiceToEta,
+  searchLegal,
   getAllCases,
   getCaseLawyers,
   getCaseById,

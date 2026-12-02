@@ -1,0 +1,127 @@
+/* ==========================================================================
+   CRM duplicates and the merge confirmation. Semantic tokens only
+   (pos-tokens.css): client branding and dark mode apply.
+   ========================================================================== */
+
+.crm-dup-seg { display: inline-flex; padding: 4px; border-radius: var(--radius-md); background: var(--color-surface-muted); }
+.crm-dup-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.crm-dup-seg button[aria-pressed='true'] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-sm); }
+.crm-dup-count { padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-surface-muted); color: var(--color-text-muted); font-size: 12px; }
+button[aria-pressed='true'] > .crm-dup-count { background: var(--color-primary-soft); color: var(--color-primary); }
+
+.crm-dup-tools { display: flex; gap: var(--space-3); align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; }
+.crm-dup-search {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-disabled);
+}
+.crm-dup-search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--color-text); font: inherit; }
+.crm-dup-search:focus-within { border-color: var(--color-primary); }
+
+.crm-dup-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.crm-dup-list { display: flex; flex-direction: column; gap: var(--space-4); }
+.crm-dup-group { padding: 0; overflow: hidden; }
+.crm-dup-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); border-bottom: 1px solid var(--color-border); }
+.crm-dup-why { display: flex; align-items: center; gap: var(--space-3); font-weight: var(--weight-bold); }
+.crm-dup-reason { padding: 3px 10px; border-radius: var(--radius-pill); background: var(--color-info-soft); color: var(--color-info-text); font-size: 12px; }
+.crm-dup-key { font-family: var(--font-numeric); font-weight: 500; color: var(--color-text-muted); direction: ltr; }
+.crm-dup-size { font-size: var(--text-sm); color: var(--color-text-muted); }
+
+.crm-dup-cols,
+.crm-dup-row { display: grid; grid-template-columns: 44px 1.6fr 1.1fr 1.4fr 80px 170px; gap: var(--space-3); align-items: center; padding: var(--space-3) var(--space-4); }
+.crm-dup-cols { padding-block: var(--space-2); font-size: 12px; font-weight: var(--weight-bold); color: var(--color-text-disabled); }
+.crm-dup-row { position: relative; border-top: 1px solid var(--color-border); cursor: pointer; }
+.crm-dup-row.is-keep { background: var(--color-success-soft); }
+.crm-dup-row input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.crm-dup-row:has(input:focus-visible) { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+
+.crm-dup-radio { width: 22px; height: 22px; display: grid; place-items: center; border: 2px solid var(--color-border-strong); border-radius: var(--radius-pill); }
+.crm-dup-radio i { width: 10px; height: 10px; border-radius: var(--radius-pill); background: transparent; }
+.is-keep .crm-dup-radio { border-color: var(--color-success); }
+.is-keep .crm-dup-radio i { background: var(--color-success); }
+
+.crm-dup-name { font-weight: var(--weight-bold); }
+.crm-dup-ltr { direction: ltr; text-align: right; font-family: var(--font-numeric); font-size: var(--text-sm); color: var(--color-text-muted); }
+.crm-dup-sales { font-family: var(--font-numeric); font-weight: var(--weight-bold); color: var(--color-text-disabled); }
+.is-keep .crm-dup-sales { color: var(--color-success-text); }
+.crm-dup-sales.has-sales { color: var(--color-success-text); }
+
+.crm-dup-tag { justify-self: start; padding: 4px 12px; border-radius: var(--radius-pill); font-size: 12px; font-weight: var(--weight-bold); background: var(--color-danger-soft); color: var(--color-danger-text); }
+.is-keep .crm-dup-tag { background: var(--color-success-soft); color: var(--color-success-text); border: 1px solid var(--color-success); }
+
+.crm-dup-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* ---- Confirmation dialog ------------------------------------------------ */
+.crm-merge-box { display: flex; flex-direction: column; gap: var(--space-4); }
+.crm-merge-title { display: flex; gap: var(--space-3); align-items: flex-start; }
+.crm-merge-title h3 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-heavy); }
+.crm-merge-title p { margin: 4px 0 0; color: var(--color-text-muted); font-size: var(--text-sm); line-height: 1.6; }
+.crm-merge-icon { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--radius-md); background: var(--color-danger-soft); color: var(--color-danger-text); }
+
+.crm-merge-compare { display: grid; grid-template-columns: 1fr 28px 1fr; gap: var(--space-3); align-items: center; }
+.crm-merge-side { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 2px; }
+.crm-merge-side small { font-size: 12px; font-weight: var(--weight-bold); margin-bottom: 4px; color: var(--color-danger-text); }
+.crm-merge-side.is-keep { border: 1.5px solid var(--color-success); background: var(--color-success-soft); }
+.crm-merge-side.is-keep small { color: var(--color-success-text); }
+.crm-merge-side strong { font-size: var(--text-sm); }
+.crm-merge-side span { font-size: 12px; color: var(--color-text-muted); direction: ltr; text-align: right; }
+.crm-merge-arrow { color: var(--color-text-disabled); }
+
+.crm-merge-moves { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+.crm-merge-move { padding: var(--space-3) var(--space-2); text-align: center; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-muted); }
+.crm-merge-move b { display: block; font-family: var(--font-numeric); font-size: 20px; }
+.crm-merge-move span { font-size: 12px; color: var(--color-text-muted); }
+
+.crm-merge-note { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.crm-merge-note svg { flex: none; }
+.crm-merge-note--ok { background: var(--color-success-soft); color: var(--color-success-text); }
+.crm-merge-note--warn { background: var(--color-warning-soft); color: var(--color-warning-text); }
+.crm-merge-note--block { background: var(--color-danger-soft); color: var(--color-danger-text); font-weight: var(--weight-bold); }
+
+.crm-merge-ack { display: flex; gap: var(--space-2); align-items: center; font-weight: var(--weight-bold); cursor: pointer; }
+.crm-merge-ack input { position: absolute; opacity: 0; }
+.crm-merge-tick { width: 22px; height: 22px; display: grid; place-items: center; border: 2px solid var(--color-border-strong); border-radius: 6px; color: transparent; }
+.crm-merge-ack input:checked + .crm-merge-tick { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); }
+.crm-merge-ack input:focus-visible + .crm-merge-tick { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+
+.crm-merge-danger { background: var(--color-danger); border-color: var(--color-danger); color: var(--color-on-primary); }
+.crm-merge-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+@media (max-width: 900px) {
+  .crm-dup-cols { display: none; }
+  .crm-dup-row { grid-template-columns: 44px 1fr; }
+  .crm-merge-moves { grid-template-columns: repeat(2, 1fr); }
+}

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { db, dbPath, closeDatabase } = require('../database/db');
 const { logError } = require('./logger.service');
+const legalBackup = require('./legalBackup.service');
 
 function verifyDatabase(filePath) {
   const database = new Database(filePath, { readonly: true, fileMustExist: true });
@@ -152,7 +153,10 @@ async function backupNow(destFilePath) {
     await backupToFile(savePath);
     // Photos and signatures are files next to the database; a backup without them restores with empty pictures.
     if (fs.existsSync(mediaDir())) fs.cpSync(mediaDir(), `${savePath}.media`, { recursive: true });
-    return { success: true, filePath: savePath, path: savePath };
+    // Case documents and the id of their key go beside the backup (the key itself never does).
+    const legal = legalBackup.backupBeside(savePath);
+    if (legal.success === false) logError('BackupLegalDocuments', new Error(legal.message));
+    return { success: true, filePath: savePath, path: savePath, ...(legal.skipped ? {} : { legal }) };
   } catch (err) {
     logError('BackupNow', err);
     let msg = err.message || 'فشل النسخ الاحتياطي';
@@ -188,7 +192,7 @@ async function restoreFromBackup() {
   }
 }
 
-async function restoreDatabase(sourceFilePath) {
+async function restoreDatabase(sourceFilePath, { recoveryKey } = {}) {
   let restoreTempPath;
   let emergencyBackupPath;
   let databaseClosed = false;
@@ -198,6 +202,8 @@ async function restoreDatabase(sourceFilePath) {
       throw new Error('ملف النسخة الاحتياطية غير موجود');
     }
     verifyDatabase(sourceFilePath);
+    // Stops here, before anything is replaced, when the backup needs a recovery key this PC does not have.
+    const legalPlan = await legalBackup.prepareRestore(sourceFilePath, { recoveryKey });
 
     restoreTempPath = makeTempPath(dbPath, 'restore');
     copyAndSync(sourceFilePath, restoreTempPath);
@@ -222,6 +228,12 @@ async function restoreDatabase(sourceFilePath) {
     } catch (mediaError) {
       logError('RestoreMedia', mediaError);
     }
+    try {
+      legalPlan.adopt?.();
+      legalBackup.restoreDocuments(sourceFilePath);
+    } catch (docsError) {
+      logError('RestoreLegalDocuments', docsError);
+    }
     // The restored revoked_tokens table is older than the live one, so logged-out
     // tokens could work again: rotate the secret so everyone signs in afresh.
     require('./session.service').rotateSecret();
@@ -230,6 +242,8 @@ async function restoreDatabase(sourceFilePath) {
     app.exit(0);
     return { success: true, message: 'تمت استعادة قاعدة البيانات بنجاح' };
   } catch (error) {
+    // Before anything was replaced: the screen asks for the key (or shows why the server refused) and tries again.
+    if (error.code === 'RECOVERY_KEY_REQUIRED' || error.name === 'LegalCloudError') throw error;
     logError('RestoreDatabase', error);
     if (restoreTempPath && fs.existsSync(restoreTempPath)) {
       try {
@@ -276,6 +290,7 @@ async function autoBackupOnClose() {
   );
 
   await backupToFile(backupPath);
+  legalBackup.backupInto(backupsDir);
   const shutdownBackups = fs.readdirSync(backupsDir)
     .filter((file) => file.startsWith('kashiear-auto-') && file.endsWith('.db'))
     .sort()
@@ -307,6 +322,7 @@ async function autoBackupDaily() {
   }
 
   await backupToFile(backupPath);
+  legalBackup.backupInto(backupsDir);
 
   const cutoffDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
     .toISOString()

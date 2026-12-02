@@ -2,6 +2,9 @@
 const { db } = require('../../database/db');
 const { transactionOf } = require('../../database/transaction');
 const { localTimestamp } = require('../../utils/localDate');
+const { syncFinancialTrust } = require('./practice');
+
+const LOCKED = 'هذه الحركة مرتبطة بفاتورة أتعاب، ألغِ الفاتورة أولًا';
 
 function getFinancialsByCaseId(caseId) {
   return db.prepare(`
@@ -55,6 +58,7 @@ function createFinancial(data) {
       `).run(Number(data.amount), data.case_id);
     }
 
+    syncFinancialTrust(res.lastInsertRowid);
     return db.prepare('SELECT * FROM case_financials WHERE id = ?').get(res.lastInsertRowid);
   });
   return create();
@@ -64,6 +68,7 @@ function updateFinancial(id, data) {
   const update = transactionOf(db).wrap(() => {
     const previous = db.prepare('SELECT * FROM case_financials WHERE id = ?').get(id);
     if (!previous) return null;
+    if (previous.invoice_id) throw new Error(LOCKED);
 
     const nextType = data.type ?? previous.type;
     const nextAmount = data.amount == null ? previous.amount : Number(data.amount);
@@ -93,6 +98,7 @@ function updateFinancial(id, data) {
       `).run(feeDifference, previous.case_id);
     }
 
+    syncFinancialTrust(id);
     return db.prepare('SELECT * FROM case_financials WHERE id = ?').get(id);
   });
   return update();
@@ -102,6 +108,7 @@ function deleteFinancial(id) {
   const remove = transactionOf(db).wrap(() => {
     const record = db.prepare('SELECT * FROM case_financials WHERE id = ?').get(id);
     if (!record) return { changes: 0 };
+    if (record.invoice_id) throw new Error(LOCKED);
     if (record.type === 'fee_payment') {
       db.prepare(`
         UPDATE legal_cases
@@ -110,7 +117,9 @@ function deleteFinancial(id) {
         WHERE id = ?
       `).run(record.amount, record.case_id);
     }
-    return db.prepare('DELETE FROM case_financials WHERE id = ?').run(id);
+    const result = db.prepare('DELETE FROM case_financials WHERE id = ?').run(id);
+    syncFinancialTrust(id);
+    return result;
   });
   return remove();
 }

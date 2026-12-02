@@ -25,6 +25,10 @@ import { hasPermission } from './utils/accessControl.js';
 import useRealtimeSync from './hooks/useRealtimeSync.js';
 import * as inventoryApi from './api/inventory.js';
 import * as licenseApi from './api/license.js';
+import useIdleLogout from './hooks/useIdleLogout.js';
+import IdleLockScreen from './components/IdleLockScreen.jsx';
+import * as authApi from './api/auth.js';
+import LegalQuickSearch from './components/legal/LegalQuickSearch.jsx';
 import * as notificationsApi from './api/notifications.js';
 import PageErrorBoundary from './components/system/PageErrorBoundary.jsx';
 
@@ -59,7 +63,6 @@ const CommissionsPage = lazy(() => import('./pages/CommissionsPage.jsx'));
 const EnterpriseManagementPage = lazy(() => import('./pages/EnterpriseManagementPage.jsx'));
 const RolesPage = lazy(() => import('./pages/RolesPage.jsx'));
 const SalariesPage = lazy(() => import('./pages/SalariesPage.jsx'));
-const WorkflowsPage = lazy(() => import('./pages/WorkflowsPage.jsx'));
 const WebhooksPage = lazy(() => import('./pages/WebhooksPage.jsx'));
 const CasesPage = lazy(() => import('./pages/CasesPage.jsx'));
 const CourtsPage = lazy(() => import('./pages/CourtsPage.jsx'));
@@ -199,6 +202,13 @@ function AppContent() {
     setActivePage(defaultPage);
   }
 
+  // A law firm's screen holds privileged files: it locks after 15 idle minutes (setting legal_idle_lock_minutes, 0 = off)
+  // and opens again with the user's password, without losing what was on screen.
+  const [locked, setLocked] = useState(false);
+  const idleMinutes = Number(settings?.legal_idle_lock_minutes ?? 15);
+  useIdleLogout(Boolean(currentUser) && !locked && profileKey === 'law_firm', idleMinutes, () => setLocked(true));
+  useEffect(() => { if (!currentUser) setLocked(false); }, [currentUser]);
+
   useEffect(() => {
     if (!isBusinessProfilePageEnabled(activePage, profileKey, isModuleEnabled)) {
       setActivePage(defaultPage);
@@ -306,7 +316,6 @@ function AppContent() {
       settings: 'settings.view',
       profile: null,
       enterprise: 'enterprise.view',
-      workflows: 'enterprise.view',
       webhooks: 'settings.manage',
     };
     // 1. فحص توافق الصفحة مع قطاع المنشأة (منع الوصول لصفحات محظورة أو تابعة لقطاع آخر)
@@ -420,8 +429,6 @@ function AppContent() {
         return <RolesPage />;
       case 'salaries':
         return <SalariesPage onNavigate={setActivePage} />;
-      case 'workflows':
-        return <WorkflowsPage />;
       case 'webhooks':
         return <WebhooksPage />;
       case 'cases':
@@ -448,6 +455,14 @@ function AppContent() {
   return (
     <PageErrorBoundary key={activePage} pageName={activePage}>
       <div className="app-layout">
+        {profileKey === 'law_firm' && currentUser && <LegalQuickSearch onNavigate={navigateToPage} />}
+        {locked && currentUser && (
+          <IdleLockScreen
+            username={currentUser.username}
+            onUnlock={async (password) => { await authApi.verifyPassword(password, currentUser.username); setLocked(false); }}
+            onLogout={async () => { setLocked(false); await handleLogout(); }}
+          />
+        )}
         <Sidebar
           activePage={activePage}
           onNavigate={setActivePage}

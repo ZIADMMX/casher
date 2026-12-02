@@ -39,9 +39,12 @@ function createTimeLog(data) {
   return db.prepare(`SELECT * FROM lawyer_time_logs WHERE id = ?`).get(res.lastInsertRowid);
 }
 
+const LOCKED = 'سجل الساعات مرتبط بفاتورة أتعاب، ألغِ الفاتورة أولًا';
+
 function updateTimeLog(id, data) {
   const previous = db.prepare('SELECT * FROM lawyer_time_logs WHERE id = ?').get(id);
   if (!previous) return null;
+  if (previous.invoice_id) throw new Error(LOCKED);
   const hours = data.hours == null ? previous.hours : Number(data.hours);
   const hourlyRate = data.hourly_rate == null ? previous.hourly_rate : Number(data.hourly_rate);
   const totalAmount = data.total_amount == null ? hours * hourlyRate : Number(data.total_amount);
@@ -64,6 +67,7 @@ function updateTimeLog(id, data) {
 }
 
 function deleteTimeLog(id) {
+  if (db.prepare('SELECT invoice_id FROM lawyer_time_logs WHERE id = ?').get(id)?.invoice_id) throw new Error(LOCKED);
   return db.prepare(`DELETE FROM lawyer_time_logs WHERE id = ?`).run(id);
 }
 

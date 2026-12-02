@@ -5,9 +5,23 @@ const SettingsService = require('../services/settings.service');
 const { getDefaultBackupPath } = require('../services/backup.service');
 const authService = require('../services/auth.service');
 const { safeHandle } = require('./safeHandle');
+const pickedFiles = require('../security/pickedFiles');
+const legalBackup = require('../services/legalBackup.service');
 
 // Loaded on first use: its migration helpers open the database connection as soon as they load.
 const cloudSync = () => require('../services/cloudSync.service');
+
+// A backup sealed by another PC's key answers "needs a recovery key"; the screen asks and calls again with it.
+async function restoreWithKey(file, recoveryKey) {
+  try {
+    const res = await SettingsService.restoreDatabase(file, { recoveryKey });
+    return { success: true, message: res.message };
+  } catch (error) {
+    if (error.code !== 'RECOVERY_KEY_REQUIRED') throw error;
+    pickedFiles.remember(file);
+    return { success: false, needsRecoveryKey: true, sourceFile: file, message: error.message };
+  }
+}
 
 function registerSettingsHandlers() {
   safeHandle('settings:getAll', () => {
@@ -55,8 +69,11 @@ function registerSettingsHandlers() {
     return res;
   });
 
-  safeHandle('settings:restore', async (event) => {
+  safeHandle('settings:restore', async (event, options) => {
     authService.requireAdmin();
+    // Second call after "needs a recovery key": the file picked a moment ago, plus the key the owner typed.
+    const again = typeof options?.sourceFile === 'string' && pickedFiles.consume(options.sourceFile) ? options.sourceFile : null;
+    if (again) return restoreWithKey(again, options.recoveryKey);
     const win = BrowserWindow.fromWebContents(event.sender);
     const openOptions = {
       title: 'اختر ملف النسخة الاحتياطية لاستعادتها',
@@ -71,9 +88,24 @@ function registerSettingsHandlers() {
       return { canceled: true };
     }
 
-    const selectedFile = result.filePaths[0];
-    const res = await SettingsService.restoreDatabase(selectedFile);
-    return { success: true, message: res.message };
+    return restoreWithKey(result.filePaths[0], undefined);
+  });
+
+  safeHandle('settings:getLegalKeyStatus', () => {
+    authService.requireAdmin();
+    return legalBackup.getStatus();
+  });
+
+  // The recovery key opens every case document and sealed field, so the owner re-types their password first.
+  safeHandle('settings:exportLegalRecoveryKey', async (event, password) => {
+    authService.requireAdmin();
+    authService.verifyPassword(password, event?.sender?.id ?? 'default');
+    try {
+      require('../services/audit.service').logAction({ actionType: 'legal_key_export', title: 'عرض مفتاح استرداد ملفات المكتب', severity: 'warning' });
+    } catch {
+      // The audit table is not available: the owner still gets the key.
+    }
+    return { recoveryKey: await legalBackup.exportRecoveryKey() };
   });
 
   safeHandle('settings:uploadLogo', async (event) => {

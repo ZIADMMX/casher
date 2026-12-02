@@ -1,0 +1,222 @@
+/* ==========================================================================
+   CRM follow-up calendar (week and month). Semantic tokens only (pos-tokens.css),
+   so client branding and dark mode apply. Activity kinds map to token families:
+   call = info, meeting = highlight, task = warning, email = muted.
+   ========================================================================== */
+
+.crm-cal { --kind: var(--color-text-muted); --kind-soft: var(--color-surface-muted); --kind-text: var(--color-text); }
+.crm-cal-kind--call { --kind: var(--color-info); --kind-soft: var(--color-info-soft); --kind-text: var(--color-info-text); }
+.crm-cal-kind--meeting { --kind: var(--color-highlight); --kind-soft: var(--color-highlight-soft); --kind-text: var(--color-highlight); }
+.crm-cal-kind--task { --kind: var(--color-warning); --kind-soft: var(--color-warning-soft); --kind-text: var(--color-warning-text); }
+.crm-cal-kind--email { --kind: var(--color-text-muted); --kind-soft: var(--color-surface-muted); --kind-text: var(--color-text); }
+
+/* ---- Toolbar ------------------------------------------------------------ */
+.crm-cal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.crm-cal-nav { display: flex; align-items: center; gap: var(--space-2); }
+.crm-cal-title { margin-inline: var(--space-2); font-size: var(--text-lg); font-weight: var(--weight-heavy); }
+
+.crm-cal-iconbtn {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.crm-cal-iconbtn:hover { background: var(--color-surface-muted); }
+.crm-cal-iconbtn--prev svg { transform: scaleX(-1); }
+
+.crm-cal-stats { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.crm-cal-stat {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+.crm-cal-stat--overdue { background: var(--color-danger-soft); color: var(--color-danger-text); }
+.crm-cal-stat--today { background: var(--color-primary-soft); color: var(--color-primary); }
+.crm-cal-stat--done { background: var(--color-success-soft); color: var(--color-success-text); }
+
+.crm-cal-seg { display: inline-flex; padding: 4px; border-radius: var(--radius-md); background: var(--color-surface-muted); }
+.crm-cal-seg button {
+  height: 34px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.crm-cal-seg button[aria-pressed='true'] { background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-sm, 0 1px 2px rgb(15 23 42 / 0.12)); }
+
+.crm-cal-legend { display: flex; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); font-size: var(--text-sm); color: var(--color-text-muted); }
+.crm-cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.crm-cal-legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--kind); }
+
+.crm-cal-error { margin-bottom: var(--space-3); }
+
+/* ---- Week --------------------------------------------------------------- */
+.crm-cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); }
+
+.crm-cal-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 300px;
+  padding: 0;
+  overflow: hidden;
+}
+.crm-cal-col.is-today { border-color: var(--color-primary); }
+
+.crm-cal-colhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.crm-cal-col.is-today .crm-cal-colhead { background: var(--color-primary-soft); }
+.crm-cal-colday { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+
+.crm-cal-num {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  font-family: var(--font-numeric);
+  font-weight: var(--weight-heavy);
+}
+.is-today > .crm-cal-colhead .crm-cal-num,
+.crm-cal-cell.is-today .crm-cal-num { background: var(--color-primary); color: var(--color-on-primary); }
+
+.crm-cal-late { padding: 2px 9px; border-radius: var(--radius-pill); background: var(--color-danger-soft); color: var(--color-danger-text); font-size: 12px; font-weight: var(--weight-bold); }
+
+.crm-cal-items { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); flex: 1; }
+
+.crm-cal-event {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border-inline-start: 4px solid var(--kind);
+  background: var(--kind-soft);
+}
+.crm-cal-event.is-done { opacity: 0.6; }
+.crm-cal-event.is-done .crm-cal-event-title { text-decoration: line-through; }
+.crm-cal-event-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 12px; font-weight: var(--weight-bold); color: var(--kind-text); }
+.crm-cal-time { font-family: var(--font-numeric); }
+.crm-cal-event-title { font-size: var(--text-sm); font-weight: var(--weight-bold); line-height: 1.4; }
+.crm-cal-event-record { font-size: 12px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.crm-cal-check {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-on-primary);
+  cursor: pointer;
+}
+.crm-cal-check:hover { border-color: var(--color-success); }
+.crm-cal-check.is-on { background: var(--color-success); border-color: var(--color-success); cursor: default; }
+
+.crm-cal-empty-day {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-disabled);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.crm-cal-empty-day:hover { color: var(--color-primary); border-color: var(--color-primary); }
+
+/* ---- Month -------------------------------------------------------------- */
+.crm-cal-monthwrap { display: flex; gap: var(--space-4); align-items: flex-start; }
+.crm-cal-month { flex: 1; min-width: 0; padding: 0; overflow: hidden; }
+.crm-cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--color-surface-muted); border-bottom: 1px solid var(--color-border); }
+.crm-cal-weekdays span { padding: var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--color-text-muted); }
+
+.crm-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.crm-cal-cell {
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 0;
+  border-inline-start: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+}
+.crm-cal-cell:hover { background: var(--color-surface-muted); }
+.crm-cal-cell.is-outside { background: var(--color-bg); color: var(--color-text-disabled); }
+.crm-cal-cell.is-selected { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.crm-cal-cell .crm-cal-num { width: 26px; height: 26px; font-size: 13px; background: transparent; }
+.crm-cal-cell-head { display: flex; align-items: center; justify-content: space-between; }
+
+.crm-cal-chip { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: var(--weight-bold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-cal-chip i { flex: none; width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--kind); }
+.crm-cal-more { font-size: 11px; font-weight: var(--weight-bold); color: var(--color-primary); }
+
+.crm-cal-side { width: 320px; flex: none; padding: 0; overflow: hidden; }
+.crm-cal-side-head { padding: var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-primary-soft); }
+.crm-cal-side-head small { display: block; color: var(--color-primary); font-weight: var(--weight-bold); }
+.crm-cal-side-head strong { display: block; font-size: var(--text-lg); font-weight: var(--weight-heavy); }
+.crm-cal-side-head span { font-size: var(--text-sm); color: var(--color-text-muted); }
+.crm-cal-side-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+
+.crm-cal-agenda {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.crm-cal-agenda.is-done { opacity: 0.65; }
+.crm-cal-agenda.is-done .crm-cal-event-title { text-decoration: line-through; }
+.crm-cal-agenda-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.crm-cal-loading { padding: var(--space-6); text-align: center; color: var(--color-text-muted); }
+
+@media (max-width: 1100px) {
+  .crm-cal-monthwrap { flex-direction: column; }
+  .crm-cal-side { width: 100%; }
+  .crm-cal-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

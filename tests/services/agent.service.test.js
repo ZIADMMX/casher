@@ -3,8 +3,8 @@ initDatabase();
 
 const { askAgent, confirmProposal, rejectProposal, MAX_STEPS } = require('../../electron/services/agent/agent.service');
 const { TOOLS, manifest } = require('../../electron/services/agent/tools');
-const { runTurn } = require('../../agent-service/src/turn');
-const servicePolicy = require('../../agent-service/src/policy');
+const { runTurn } = require('../../ai-agent-standalone/legacy-agent-service/src/turn');
+const servicePolicy = require('../../ai-agent-standalone/legacy-agent-service/src/policy');
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 
@@ -129,6 +129,6 @@ describe('AI agent loop', () => {
   });
 
   test('the manifest matches agent-service/evals/tools.json', () => {
-    expect(JSON.parse(JSON.stringify(manifest()))).toEqual(require('../../agent-service/evals/tools.json'));
+    expect(JSON.parse(JSON.stringify(manifest()))).toEqual(require('../../ai-agent-standalone/legacy-agent-service/evals/tools.json'));
   });
 });

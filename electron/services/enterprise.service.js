@@ -1,4 +1,4 @@
-// Enterprise features entry point (modules, business profiles, workflows, roles, automations). Implementation lives in services/enterprise/.
+// Enterprise features entry point (modules, business profiles, roles, automations). Implementation lives in services/enterprise/.
 const {
   getModules,
   setModuleEnabled,
@@ -12,22 +12,6 @@ const {
   getAllVariantAttributeValues,
   saveVariantAttributeValues,
 } = require('./enterprise/profiles');
-const {
-  getWorkflows,
-  createWorkflow,
-  updateWorkflow,
-  deleteWorkflow,
-  addWorkflowStatus,
-  updateWorkflowStatus,
-  deleteWorkflowStatus,
-  saveWorkflowTransitions,
-  getWorkflowTickets,
-  warrantyUntilFor,
-  createWorkflowTicket,
-  updateTicketStatus,
-  deleteWorkflowTicket,
-  resetPresetWorkflows,
-} = require('./enterprise/workflows');
 const {
   getRoles,
   createRole,
@@ -57,20 +41,6 @@ module.exports = {
   getVariantAttributeValues,
   getAllVariantAttributeValues,
   saveVariantAttributeValues,
-  getWorkflows,
-  createWorkflow,
-  updateWorkflow,
-  deleteWorkflow,
-  addWorkflowStatus,
-  updateWorkflowStatus,
-  deleteWorkflowStatus,
-  saveWorkflowTransitions,
-  getWorkflowTickets,
-  createWorkflowTicket,
-  updateTicketStatus,
-  deleteWorkflowTicket,
-  warrantyUntilFor,
-  resetPresetWorkflows,
   getAutomationRules,
   createAutomationRule,
   setAutomationRuleEnabled,

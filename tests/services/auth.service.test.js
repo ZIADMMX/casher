@@ -945,3 +945,49 @@ describe('auth.service', () => {
     });
   });
 });
+describe('auth.service verifyPassword (screen lock)', () => {
+  beforeEach(() => {
+    authService.logout();
+    authService.resetLoginAttempts();
+    jest.clearAllMocks();
+    usersRepo.getByUsername.mockReset().mockReturnValue(admin);
+    usersRepo.getById.mockReset().mockImplementation((id) => (id === admin.id ? admin : undefined));
+    settingsRepo.get.mockReset().mockImplementation((key) => settingsRepo._store.get(key) || null);
+    settingsRepo.set.mockReset().mockImplementation((key, value) => { settingsRepo._store.set(key, value); return { key, value }; });
+  });
+
+  test('needs a signed-in user', () => {
+    expect(() => authService.verifyPassword('admin123')).toThrow();
+  });
+
+  test('accepts the right password without opening a new session or writing a login', () => {
+    authService.login('admin', 'admin123');
+    sessionService.generateToken.mockClear();
+    auditRepo.log.mockClear();
+
+    expect(authService.verifyPassword('admin123')).toBe(true);
+    expect(sessionService.generateToken).not.toHaveBeenCalled();
+    const actions = auditRepo.log.mock.calls.map(([entry]) => entry.actionType);
+    expect(actions).toContain('screen_unlock');
+    expect(actions).not.toContain('login');
+  });
+
+  test('refuses a wrong password, audits it, and locks out after repeated misses', () => {
+    authService.login('admin', 'admin123');
+    auditRepo.log.mockClear();
+    expect(() => authService.verifyPassword('nope')).toThrow('كلمة المرور غير صحيحة');
+    expect(auditRepo.log.mock.calls.map(([entry]) => entry.actionType)).toContain('failed_login');
+
+    let message = '';
+    for (let i = 0; i < 10 && !/قفل|تجاوز/.test(message); i += 1) {
+      try { authService.verifyPassword('nope'); } catch (error) { message = error.message; }
+    }
+    expect(message).toMatch(/قفل|تجاوز/);
+    expect(() => authService.verifyPassword('admin123')).toThrow(/قفل/);
+  });
+
+  test('a non-string password is a plain miss', () => {
+    authService.login('admin', 'admin123');
+    expect(() => authService.verifyPassword(undefined)).toThrow('كلمة المرور غير صحيحة');
+  });
+});

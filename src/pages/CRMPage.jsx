@@ -3,6 +3,8 @@ import CustomersPage from './CustomersPage.jsx';
 import SalesPipelineBoard from '../components/crm/SalesPipelineBoard.jsx';
 import CRMOperations from '../components/crm/CRMOperations.jsx';
 import CRMHeader from '../components/crm/CRMHeader.jsx';
+import CRMCalendar from '../components/crm/CRMCalendar.jsx';
+import CRMDuplicates from '../components/crm/CRMDuplicates.jsx';
 import DailyMessagesCard from '../components/DailyMessagesCard.jsx';
 import { useBusinessProfile } from '../contexts/BusinessProfileContext.jsx';
 import { useSettings } from '../contexts/SettingsContext.jsx';
@@ -23,6 +25,8 @@ const VIEWS = [
   { id: 'leads', label: 'العملاء المحتملون', Icon: UserPlusIcon },
   { id: 'pipeline', label: 'خط الصفقات', Icon: KanbanIcon },
   { id: 'tasks', label: 'الأنشطة والمهام', Icon: CalendarIcon },
+  { id: 'calendar', label: 'تقويم المتابعات', Icon: ClockIcon },
+  { id: 'duplicates', label: 'المكررات', Icon: UsersIcon },
   { id: 'fields', label: 'الحقول المخصصة', Icon: SlidersIcon },
   { id: 'automation', label: 'الأتمتة والتذكيرات', Icon: BoltIcon },
 ];
@@ -313,6 +317,10 @@ function CRMPage() {
         <CustomersPage crmMode crmTabs={tabs} startWithForm={openNewCustomer} />
       ) : ['companies', 'leads', 'tasks', 'fields', 'automation'].includes(activeView) ? (
         <CRMOperations section={activeView} crmTabs={tabs} />
+      ) : activeView === 'calendar' ? (
+        <CRMCalendar crmTabs={tabs} />
+      ) : activeView === 'duplicates' ? (
+        <CRMDuplicates crmTabs={tabs} />
       ) : activeView === 'pipeline' ? (
         <SalesPipelineBoard crmTabs={tabs} />
       ) : (

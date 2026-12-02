@@ -5,6 +5,7 @@ import { bridgeMethod } from './bridge.js';
 export const isSetupRequired = bridgeMethod('isSetupRequired');
 export const createInitialAdmin = bridgeMethod('createInitialAdmin');
 export const login = bridgeMethod('login');
+export const verifyPassword = bridgeMethod('verifyPassword');
 export const logout = bridgeMethod('logout');
 export const getSession = bridgeMethod('getSession');
 export const refreshSession = bridgeMethod('refreshSession');

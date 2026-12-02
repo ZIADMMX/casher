@@ -1004,37 +1004,6 @@ CREATE TABLE IF NOT EXISTS product_attribute_values (
 );
 
 -- ==========================================
--- 4. محرك حالات ومراحل سير العمل الديناميكي (Dynamic Workflows & Statuses)
--- ==========================================
-CREATE TABLE IF NOT EXISTS workflow_definitions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    module_key TEXT NOT NULL,
-    entity_type TEXT NOT NULL DEFAULT 'general',
-    name TEXT NOT NULL,
-    description TEXT,
-    business_profile_key TEXT,
-    is_active INTEGER DEFAULT 1,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS workflow_statuses (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    workflow_id INTEGER NOT NULL,
-    status_key TEXT NOT NULL,
-    status_label TEXT NOT NULL,
-    badge_color TEXT DEFAULT '#3b82f6',
-    step_order INTEGER DEFAULT 0,
-    is_initial INTEGER DEFAULT 0,
-    is_final INTEGER DEFAULT 0,
-    allowed_next_statuses_json TEXT DEFAULT '[]',
-    sla_hours INTEGER DEFAULT 0,
-    FOREIGN KEY (workflow_id) REFERENCES workflow_definitions(id) ON DELETE CASCADE
-);
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_statuses_unique_workflow_key
-    ON workflow_statuses(workflow_id, status_key);
-
--- ==========================================
 -- 5. محرك الأتمتة والقواعد بدون كود (No-Code Automation Rules)
 -- ==========================================
 CREATE TABLE IF NOT EXISTS automation_rules (
@@ -1072,7 +1041,6 @@ CREATE TABLE IF NOT EXISTS role_permissions (
 
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_product_attribute_values_variant ON product_attribute_values(variant_id);
-CREATE INDEX IF NOT EXISTS idx_workflow_statuses_workflow ON workflow_statuses(workflow_id);
 CREATE INDEX IF NOT EXISTS idx_automation_rules_event ON automation_rules(trigger_event);
 CREATE INDEX IF NOT EXISTS idx_role_permissions_role ON role_permissions(role_key);
 
@@ -1457,6 +1425,7 @@ CREATE TABLE IF NOT EXISTS legal_cases (
     court_id TEXT,                            -- معرّف المحكمة في دليل المحاكم المحلي أو المركزي
     verdict_result TEXT CHECK(verdict_result IN ('favorable', 'partial', 'unfavorable')), -- نتيجة الحكم بالنسبة للموكل
     verdict_date TEXT,                        -- تاريخ صدور الحكم (YYYY-MM-DD)
+    is_confidential INTEGER NOT NULL DEFAULT 0, -- قضية سرية: للمحامي المسؤول ومن يملك cases.view_all فقط
     circuit_name TEXT,                        -- الدائرة (مثال: دائرة 4 تعويضات)
     client_id INTEGER NOT NULL,               -- الموكّل (مرتبط بالعملاء)
     client_role TEXT NOT NULL DEFAULT 'plaintiff' CHECK(client_role IN ('plaintiff', 'defendant', 'appellant', 'appellee')), -- صفة الموكل (مدعي / مدعى عليه / مستأنف / مستأنف ضده)

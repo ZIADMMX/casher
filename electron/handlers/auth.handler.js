@@ -24,6 +24,11 @@ function registerAuthHandlers() {
     return authService.login(credentials.username, credentials.password, callerId);
   });
 
+  safeHandle('auth:verifyPassword', (event, password) => {
+    const callerId = event?.sender?.id ?? 'default';
+    return authService.verifyPassword(password, callerId);
+  });
+
   safeHandle('auth:logout', (event) => {
     const callerId = event?.sender?.id ?? 'default';
     authService.logout(callerId);

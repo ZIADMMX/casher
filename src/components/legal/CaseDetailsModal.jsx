@@ -3,9 +3,11 @@ import * as legalApi from '../../api/legal.js';
 import SessionOutcomeModal from './SessionOutcomeModal.jsx';
 import LegalDeadlineCountdownBadge from './LegalDeadlineCountdownBadge.jsx';
 import CaseProfitabilityCard from './CaseProfitabilityCard.jsx';
+import CaseBillingPanel from './CaseBillingPanel.jsx';
+import CaseTimeline, { pendingOutcomeSessions } from './CaseTimeline.jsx';
 import { LegalIcon, STATUS_LABELS, SESSION_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, LEGAL_DEADLINE_TYPES, FINANCIAL_TYPE_LABELS, csvCell, toLocalDateTimeInput, formatLocalDateTimeInput, EMPTY_TASK_FORM, weekendNote, deadlineDueAt, defaultTaskReminder, deadlineDefaultReminder } from './caseDetailsHelpers.jsx';
 
-export default function CaseDetailsModal({ caseId, initialTab = 'details', onClose, onRefreshList, lawyers = [], courts = [], currentUser }) {
+export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onClose, onRefreshList, lawyers = [], courts = [], currentUser }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [caseData, setCaseData] = useState(null);
   const [financialBreakdown, setFinancialBreakdown] = useState(null);
@@ -491,8 +493,25 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
           <button type="button" className="modal-close-btn" onClick={onClose}>✕</button>
         </div>
 
+        {pendingOutcomeSessions(caseData).length > 0 && (
+          <div className="ctl-banner" role="alert">
+            <div>
+              <strong>جلسة {new Date(String(pendingOutcomeSessions(caseData)[0].session_date).replace(' ', 'T')).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })} بدون نتيجة مسجّلة</strong>
+              <span>سجّل القرار وموعد الجلسة القادمة حتى يتولّد التنبيه والمهام.</span>
+            </div>
+            <button type="button" onClick={() => setOutcomeSession(pendingOutcomeSessions(caseData)[0])}>سجّل النتيجة</button>
+          </div>
+        )}
+
         {/* Tabs */}
         <div className="legal-modal-tabs">
+          <button
+            type="button"
+            className={`modal-tab-btn ${activeTab === 'timeline' ? 'active' : ''}`}
+            onClick={() => setActiveTab('timeline')}
+          >
+            <LegalIcon name="clock" /> الخط الزمني
+          </button>
           <button
             type="button"
             className={`modal-tab-btn ${activeTab === 'details' ? 'active' : ''}`}
@@ -530,6 +549,13 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
           </button>
           <button
             type="button"
+            className={`modal-tab-btn ${activeTab === 'billing' ? 'active' : ''}`}
+            onClick={() => setActiveTab('billing')}
+          >
+            <LegalIcon name="file" /> الفواتير وأمانة الموكل
+          </button>
+          <button
+            type="button"
             className={`modal-tab-btn ${activeTab === 'time_logs' ? 'active' : ''}`}
             onClick={() => setActiveTab('time_logs')}
           >
@@ -539,6 +565,10 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
 
         {/* Body Content */}
         <div className="legal-modal-body">
+          {activeTab === 'timeline' && (
+            <CaseTimeline caseData={caseData} onRecordOutcome={setOutcomeSession} />
+          )}
+
           {/* TAB 1: DETAILS */}
           {activeTab === 'details' && (
             <div>
@@ -1362,6 +1392,10 @@ export default function CaseDetailsModal({ caseId, initialTab = 'details', onClo
                 </tbody>
               </table>
             </div>
+          )}
+
+          {activeTab === 'billing' && (
+            <CaseBillingPanel caseData={caseData} onChanged={() => { loadCaseDetails(); onRefreshList?.(); }} />
           )}
 
           {/* TAB 5: TIME LOGS */}

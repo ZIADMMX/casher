@@ -227,6 +227,28 @@ function recordOutcome(sessionId, data) {
         UPDATE legal_cases SET status = 'judged', verdict_result = ?, verdict_date = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(data.verdict_result, String(session.session_date).slice(0, 10), session.case_id);
+
+      // The appeal period starts running with the judgment, so its deadline is opened with it (once per verdict date).
+      const deadline = data.appeal_deadline;
+      const exists = deadline && db.prepare(`
+        SELECT 1 FROM legal_case_tasks WHERE case_id = ? AND kind = 'deadline' AND deadline_start_date = ? AND title LIKE 'ميعاد الطعن%'
+      `).get(session.case_id, deadline.start);
+      if (deadline && !exists) {
+        createTask({
+          case_id: session.case_id,
+          session_id: sessionId,
+          title: deadline.title,
+          description: deadline.description,
+          due_at: deadline.due_at,
+          reminder_at: deadline.reminder_at,
+          assigned_lawyer_id: session.assigned_lawyer_id,
+          priority: 'high',
+          created_by: data.user_id || null,
+          kind: 'deadline',
+          deadline_start_date: deadline.start,
+          deadline_days: deadline.days,
+        });
+      }
     }
 
     let nextSession = null;

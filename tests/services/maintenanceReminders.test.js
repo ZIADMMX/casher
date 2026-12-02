@@ -104,10 +104,11 @@ describe('الإرسال والحجز', () => {
   test('الحجز بيعلّم booked_for وبيظهر حجم الحجوزات', () => {
     const key = `v${vehicleId}:تغيير زيت`;
     maintenance.sendReminder(key);
-    maintenance.bookReminder(key, '2026-11-20');
+    const bookedFor = new Date().toISOString().slice(0, 8) + '28'; // inside the current month, which the stat counts
+    maintenance.bookReminder(key, bookedFor);
     const d = maintenance.getDashboard({ filter: 'all' });
     expect(d.items[0].status).toBe('booked');
-    expect(d.items[0].booked_for).toBe('2026-11-20');
+    expect(d.items[0].booked_for).toBe(bookedFor);
     expect(d.stats.booked_month).toBeGreaterThanOrEqual(1);
   });
 

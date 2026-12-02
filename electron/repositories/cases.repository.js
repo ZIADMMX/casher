@@ -64,7 +64,10 @@ const {
   deleteTimeLog,
 } = require('./cases/timeLogs');
 
+const practice = require('./cases/practice');
+
 module.exports = {
+  ...practice,
   getCaseLawyers,
   getAllCases,
   getCaseStatusCounts,

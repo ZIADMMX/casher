@@ -1,4 +1,6 @@
 const { safeHandle } = require('./safeHandle');
+const caseAccess = require('../services/caseAccess.service');
+const { logWarn } = require('../services/logger.service');
 const casesService = require('../services/cases.service');
 const authService = require('../services/auth.service');
 const { dialog, BrowserWindow } = require('electron');
@@ -11,63 +13,194 @@ const {
   updateLegalClientProfileSchema,
 } = require('../validators/schema');
 
+// Every channel that reaches a case file passes the lawyer-isolation check, and the sensitive ones leave an audit row.
+const first = (a) => a[0];
+const caseOf = (key) => (a) => a[0]?.[key];
+const CASE_RULES = {
+  getCaseById: { caseId: first, audit: 'فتح ملف قضية' },
+  updateCase: { caseId: caseOf('id'), audit: 'تعديل قضية' },
+  deleteCase: { caseId: first, audit: 'حذف قضية', severity: 'warning' },
+  getSessionsByCaseId: { caseId: first },
+  getTasksByCaseId: { caseId: first },
+  getDocumentsByCaseId: { caseId: first },
+  getFinancialsByCaseId: { caseId: first, audit: 'عرض ماليات قضية' },
+  getTimeLogsByCaseId: { caseId: first },
+  getCaseFinancialBreakdown: { caseId: first, audit: 'عرض ماليات قضية' },
+  createSession: { caseId: caseOf('case_id') },
+  createTask: { caseId: caseOf('case_id') },
+  createFinancial: { caseId: caseOf('case_id'), audit: 'تسجيل حركة مالية على قضية' },
+  createTimeLog: { caseId: caseOf('case_id') },
+  getUnbilledForCase: { caseId: first },
+  getFeeInvoices: { caseId: first },
+  createFeeInvoice: { caseId: caseOf('case_id'), audit: 'إصدار فاتورة أتعاب' },
+  withdrawTrust: { caseId: caseOf('case_id'), audit: 'سحب من أمانة موكل', severity: 'warning' },
+  createDocument: { caseId: caseOf('case_id'), audit: 'إضافة مستند لقضية' },
+  getSessionById: { rec: 'session', recId: first },
+  updateSession: { rec: 'session', recId: caseOf('id') },
+  deleteSession: { rec: 'session', recId: first, audit: 'حذف جلسة', severity: 'warning' },
+  recordSessionOutcome: { rec: 'session', recId: caseOf('sessionId'), audit: 'تسجيل نتيجة جلسة' },
+  updateTask: { rec: 'task', recId: caseOf('id') },
+  deleteTask: { rec: 'task', recId: first },
+  updateFinancial: { rec: 'financial', recId: caseOf('id'), audit: 'تعديل حركة مالية' },
+  deleteFinancial: { rec: 'financial', recId: first, audit: 'حذف حركة مالية', severity: 'warning' },
+  printFinancialReceipt: { rec: 'financial', recId: first, audit: 'طباعة إيصال قضية' },
+  updateTimeLog: { rec: 'timeLog', recId: caseOf('id') },
+  deleteTimeLog: { rec: 'timeLog', recId: first },
+  updateDocument: { rec: 'document', recId: caseOf('id'), audit: 'تعديل مستند قضية' },
+  deleteDocument: { rec: 'document', recId: first, audit: 'حذف مستند قضية', severity: 'warning' },
+  getDocumentVersions: { rec: 'document', recId: first },
+  openDocument: { rec: 'document', recId: caseOf('id'), audit: 'فتح مستند قضية' },
+  restoreDocumentVersion: { rec: 'document', recId: caseOf('id'), audit: 'استرجاع إصدار مستند' },
+  downloadDocument: { rec: 'document', recId: caseOf('id'), audit: 'تنزيل نسخة من مستند قضية' },
+};
+
+// Lists cannot name one case, so a restricted user gets only the rows of their own cases.
+const LIST_RULES = new Set(['getAllUpcomingSessions', 'getDailyDocket', 'getCasesByClientId']);
+
+function handle(channel, ...rest) {
+  const handler = rest.pop();
+  const name = channel.split(':').pop();
+  const rule = CASE_RULES[name];
+  const scoped = name === 'getAllCases' || name === 'getCaseStatusCounts';
+  safeHandle(channel, ...rest, async (event, ...args) => {
+    if (rule?.caseId) caseAccess.assertCaseAccess(rule.caseId(args));
+    if (rule?.rec) caseAccess.assertRecordAccess(rule.rec, rule.recId(args));
+    if (rule?.audit) {
+      caseAccess.audit(rule.audit, {
+        caseId: rule.caseId ? rule.caseId(args) : null,
+        details: rule.rec ? `${rule.rec} #${rule.recId(args)}` : null,
+        severity: rule.severity,
+      });
+    }
+    if (scoped) {
+      const visibleTo = caseAccess.visibility();
+      if (visibleTo) args[0] = { ...(args[0] || {}), visible_to: visibleTo };
+    }
+    const result = await handler(event, ...args);
+    if (LIST_RULES.has(name) && Array.isArray(result)) {
+      const allowed = caseAccess.allowedCaseIds();
+      if (allowed) return result.filter((row) => allowed.has(row.case_id ?? row.id));
+    }
+    return result;
+  });
+}
+
 /**
  * Register Legal Cases IPC Handlers
  */
 function registerCasesHandlers() {
+  try {
+    require('../repositories/cases/sealExisting').sealExistingLegalFields();
+  } catch (error) {
+    logWarn('Sealing existing legal fields failed:', error.message);
+  }
   // القضايا
-  safeHandle('cases:getCaseLawyers', () => {
+  handle('cases:getCaseLawyers', () => {
     return casesService.getCaseLawyers();
   });
 
-  safeHandle('cases:getAllCases', (event, filters) => {
+  handle('cases:getAllCases', (event, filters) => {
     return casesService.getAllCases(filters || {});
   });
 
-  safeHandle('cases:getCaseById', (event, id) => {
+  handle('cases:getCaseById', (event, id) => {
     return casesService.getCaseById(id);
   });
 
-  safeHandle('cases:createCase', (event, data) => {
-    return casesService.createCase({ ...(data || {}), user_id: authService.getCurrentSession()?.id || null });
+  handle('cases:createCase', (event, data) => {
+    const session = authService.getCurrentSession();
+    // A lawyer limited to their own cases must not create one they cannot open afterwards.
+    const lawyer = caseAccess.isRestricted(session) ? { assigned_lawyer_id: data?.assigned_lawyer_id || session?.id } : {};
+    const created = casesService.createCase({ ...(data || {}), ...lawyer, user_id: session?.id || null });
+    caseAccess.audit('إنشاء قضية', {
+      caseId: created?.id,
+      details: [created?.is_confidential ? 'سرية' : null, data?.conflict_acknowledged ? 'بعد تأكيد تضارب مصالح' : null].filter(Boolean).join(' · ') || null,
+      severity: data?.conflict_acknowledged ? 'warning' : undefined,
+    });
+    return created;
   });
 
-  safeHandle('cases:updateCase', (event, payload) => {
+  handle('cases:updateCase', (event, payload) => {
     const { id, data } = payload || {};
     return casesService.updateCase(id, data || {});
   });
 
-  safeHandle('cases:deleteCase', (event, id) => {
+  handle('cases:deleteCase', (event, id) => {
     return casesService.deleteCase(id);
   });
 
-  safeHandle('cases:getCaseStatusCounts', (event, filters) => {
+  handle('cases:checkConflicts', (event, data) => {
+    return casesService.checkConflicts(data || {});
+  });
+
+  handle('cases:searchLegal', (event, query) => {
+    return casesService.searchLegal(query, caseAccess.visibility());
+  });
+
+  handle('cases:getTrustAccount', (event, customerId) => {
+    return casesService.getTrustAccount(customerId);
+  });
+
+  handle('cases:withdrawTrust', (event, data) => {
+    return casesService.withdrawTrust(data || {}, authService.getCurrentSession()?.id);
+  });
+
+  handle('cases:getUnbilledForCase', (event, caseId) => {
+    return casesService.getUnbilledForCase(caseId);
+  });
+
+  handle('cases:getFeeInvoices', (event, caseId) => {
+    return casesService.getFeeInvoices(caseId);
+  });
+
+  handle('cases:getFeeInvoice', (event, id) => {
+    const invoice = casesService.getFeeInvoice(id);
+    caseAccess.assertCaseAccess(invoice.case_id);
+    return invoice;
+  });
+
+  handle('cases:createFeeInvoice', (event, data) => {
+    return casesService.createFeeInvoice(data || {}, authService.getCurrentSession()?.id);
+  });
+
+  handle('cases:voidFeeInvoice', (event, id) => {
+    caseAccess.assertCaseAccess(casesService.getFeeInvoice(id).case_id);
+    caseAccess.audit('إلغاء فاتورة أتعاب', { details: `invoice #${id}`, severity: 'warning' });
+    return casesService.voidFeeInvoice(id);
+  });
+
+  handle('cases:sendFeeInvoiceToEta', (event, id) => {
+    caseAccess.assertCaseAccess(casesService.getFeeInvoice(id).case_id);
+    return casesService.sendFeeInvoiceToEta(id);
+  });
+
+  handle('cases:getCaseStatusCounts', (event, filters) => {
     return casesService.getCaseStatusCounts(filters || {});
   });
 
-  safeHandle('cases:getCasesSummaryStats', () => {
-    return casesService.getCasesSummaryStats();
+  handle('cases:getCasesSummaryStats', () => {
+    return casesService.getCasesSummaryStats(caseAccess.visibility());
   });
 
-  safeHandle('cases:getCasesByClientId', positiveIdSchema, (event, clientId) => {
+  handle('cases:getCasesByClientId', positiveIdSchema, (event, clientId) => {
     return casesService.getCasesByClientId(clientId);
   });
 
-  safeHandle('cases:getLegalClientInteractions', positiveIdSchema, (event, customerId) => {
+  handle('cases:getLegalClientInteractions', positiveIdSchema, (event, customerId) => {
     return casesService.getLegalClientInteractions(customerId);
   });
 
-  safeHandle('cases:addLegalClientInteraction', (event, data) => {
+  handle('cases:addLegalClientInteraction', (event, data) => {
     return casesService.addLegalClientInteraction(data || {}, {
       id: authService.getCurrentSession()?.id || null,
     });
   });
 
-  safeHandle('cases:getCustomerPowerOfAttorneys', positiveIdSchema, (event, customerId) => {
+  handle('cases:getCustomerPowerOfAttorneys', positiveIdSchema, (event, customerId) => {
     return casesService.getCustomerPowerOfAttorneys(customerId);
   });
 
-  safeHandle('cases:createCustomerPowerOfAttorney', createCustomerPowerOfAttorneySchema, (event, payload) => {
+  handle('cases:createCustomerPowerOfAttorney', createCustomerPowerOfAttorneySchema, (event, payload) => {
     const { customerId, data } = payload || {};
     return casesService.createCustomerPowerOfAttorney(
       customerId,
@@ -76,91 +209,98 @@ function registerCasesHandlers() {
     );
   });
 
-  safeHandle('cases:updateCustomerPowerOfAttorney', updateCustomerPowerOfAttorneySchema, (event, payload) => {
+  handle('cases:updateCustomerPowerOfAttorney', updateCustomerPowerOfAttorneySchema, (event, payload) => {
     const { id, data } = payload || {};
     return casesService.updateCustomerPowerOfAttorney(id, data || {});
   });
 
-  safeHandle('cases:deleteCustomerPowerOfAttorney', positiveIdSchema, (event, id) => {
+  handle('cases:deleteCustomerPowerOfAttorney', positiveIdSchema, (event, id) => {
     return casesService.deleteCustomerPowerOfAttorney(id);
   });
 
-  safeHandle('cases:recordSessionOutcome', (event, payload) => {
+  handle('cases:recordSessionOutcome', (event, payload) => {
     return casesService.recordSessionOutcome(payload?.sessionId, payload?.data, authService.getCurrentSession());
   });
 
-  safeHandle('cases:updateLegalClientProfile', updateLegalClientProfileSchema, (event, payload) => {
+  handle('cases:updateLegalClientProfile', updateLegalClientProfileSchema, (event, payload) => {
     return casesService.updateLegalClientProfile(payload.customerId, payload.profile);
   });
 
-  safeHandle('cases:setLegalClientArchived', (event, payload) => {
+  handle('cases:setLegalClientArchived', (event, payload) => {
     return casesService.setLegalClientArchived(payload?.customerId, payload?.archived === true);
   });
 
-  safeHandle('cases:getLegalClientsOverview', (event, date) => {
-    return casesService.getLegalClientsOverview(date);
+  handle('cases:getLegalClientsOverview', (event, date) => {
+    return casesService.getLegalClientsOverview(date, caseAccess.visibility());
   });
 
-  safeHandle('cases:getLawFirmDashboard', (event, date) => {
-    return casesService.getLawFirmDashboard(date);
+  handle('cases:getLawFirmDashboard', (event, date) => {
+    const dashboard = casesService.getLawFirmDashboard(date, caseAccess.visibility());
+    const allowed = caseAccess.allowedCaseIds();
+    if (!allowed) return dashboard;
+    // The stats are already scoped in SQL; the row lists are cut to the cases this user may open.
+    for (const key of ['todaySessions', 'upcomingSessions', 'financialMovements', 'criticalDeadlines', 'todayTasks']) {
+      if (Array.isArray(dashboard[key])) dashboard[key] = dashboard[key].filter((row) => allowed.has(row.case_id));
+    }
+    return dashboard;
   });
 
   // الجلسات
-  safeHandle('cases:getSessionsByCaseId', (event, caseId) => {
+  handle('cases:getSessionsByCaseId', (event, caseId) => {
     return casesService.getSessionsByCaseId(caseId);
   });
 
-  safeHandle('cases:getAllUpcomingSessions', (event, filters) => {
+  handle('cases:getAllUpcomingSessions', (event, filters) => {
     return casesService.getAllUpcomingSessions(filters || {});
   });
 
-  safeHandle('cases:getSessionById', (event, id) => {
+  handle('cases:getSessionById', (event, id) => {
     return casesService.getSessionById(id);
   });
 
-  safeHandle('cases:createSession', (event, data) => {
+  handle('cases:createSession', (event, data) => {
     return casesService.createSession(data || {});
   });
 
-  safeHandle('cases:updateSession', (event, payload) => {
+  handle('cases:updateSession', (event, payload) => {
     const { id, data } = payload || {};
     return casesService.updateSession(id, data || {});
   });
 
-  safeHandle('cases:deleteSession', (event, id) => {
+  handle('cases:deleteSession', (event, id) => {
     return casesService.deleteSession(id);
   });
 
-  safeHandle('cases:getDailyDocket', (event, date) => {
+  handle('cases:getDailyDocket', (event, date) => {
     return casesService.getDailyDocket(date);
   });
 
-  safeHandle('cases:checkDueCourtSessionReminders', (event, hoursAhead) => {
+  handle('cases:checkDueCourtSessionReminders', (event, hoursAhead) => {
     return casesService.checkDueCourtSessionReminders(hoursAhead);
   });
 
-  safeHandle('cases:getTasksByCaseId', positiveIdSchema, (event, caseId) => {
+  handle('cases:getTasksByCaseId', positiveIdSchema, (event, caseId) => {
     return casesService.getTasksByCaseId(caseId);
   });
 
-  safeHandle('cases:createTask', (event, data) => {
+  handle('cases:createTask', (event, data) => {
     return casesService.createCaseTask(data || {}, authService.getCurrentSession()?.id || null);
   });
 
-  safeHandle('cases:updateTask', (event, payload) => {
+  handle('cases:updateTask', (event, payload) => {
     const { id, data } = payload || {};
     return casesService.updateCaseTask(id, data || {});
   });
 
-  safeHandle('cases:deleteTask', positiveIdSchema, (event, id) => {
+  handle('cases:deleteTask', positiveIdSchema, (event, id) => {
     return casesService.deleteCaseTask(id);
   });
 
-  safeHandle('cases:getCaseFinancialBreakdown', (event, caseId) => {
+  handle('cases:getCaseFinancialBreakdown', (event, caseId) => {
     return casesService.getCaseFinancialBreakdown(caseId);
   });
 
-  safeHandle('cases:printFinancialReceipt', async (event, financialId) => {
+  handle('cases:printFinancialReceipt', async (event, financialId) => {
     const receiptService = require('../services/caseReceipt.service');
     const html = receiptService.getReceiptHtml(financialId);
     const receiptWindow = new BrowserWindow({
@@ -192,12 +332,34 @@ function registerCasesHandlers() {
     }
   });
 
+  handle('cases:printFeeInvoice', async (event, id) => {
+    caseAccess.assertCaseAccess(casesService.getFeeInvoice(id).case_id);
+    const html = require('../services/caseReceipt.service').getFeeInvoiceHtml(id);
+    const invoiceWindow = new BrowserWindow({
+      show: false,
+      width: 800,
+      height: 900,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    try {
+      await invoiceWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      return await new Promise((resolve, reject) => {
+        invoiceWindow.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
+          if (!success && failureReason && failureReason !== 'cancelled') reject(new Error(`تعذرت طباعة الفاتورة: ${failureReason}`));
+          else resolve({ printed: success });
+        });
+      });
+    } finally {
+      if (!invoiceWindow.isDestroyed()) invoiceWindow.close();
+    }
+  });
+
   // المستندات
-  safeHandle('cases:getDocumentsByCaseId', (event, caseId) => {
+  handle('cases:getDocumentsByCaseId', (event, caseId) => {
     return casesService.getDocumentsByCaseId(caseId);
   });
 
-  safeHandle('cases:selectDocumentFile', async (event) => {
+  handle('cases:selectDocumentFile', async (event) => {
     const options = {
       title: 'اختيار مستند للقضية',
       properties: ['openFile'],
@@ -228,11 +390,13 @@ function registerCasesHandlers() {
     }
   };
 
-  safeHandle('cases:createDocument', (event, data) => {
-    return withPickedSource(data, () => casesService.createDocument({ ...(data || {}), uploaded_by: authService.getCurrentSession()?.id || null }));
+  handle('cases:createDocument', (event, data) => {
+    const created = withPickedSource(data, () => casesService.createDocument({ ...(data || {}), uploaded_by: authService.getCurrentSession()?.id || null }));
+    require('../services/legalBackup.service').remindKeyNotSaved();
+    return created;
   });
 
-  safeHandle('cases:updateDocument', (event, payload) => {
+  handle('cases:updateDocument', (event, payload) => {
     const { id, data } = payload || {};
     return withPickedSource(data, () => casesService.updateDocument(id, {
       ...(data || {}),
@@ -240,20 +404,20 @@ function registerCasesHandlers() {
     }));
   });
 
-  safeHandle('cases:deleteDocument', (event, id) => {
+  handle('cases:deleteDocument', (event, id) => {
     return casesService.deleteDocument(id);
   });
 
-  safeHandle('cases:getDocumentVersions', (event, id) => casesService.getDocumentVersions(id));
-  safeHandle('cases:openDocument', (event, payload) => {
+  handle('cases:getDocumentVersions', (event, id) => casesService.getDocumentVersions(id));
+  handle('cases:openDocument', (event, payload) => {
     const { id, version } = payload || {};
     return casesService.openDocument(id, version);
   });
-  safeHandle('cases:restoreDocumentVersion', (event, payload) => {
+  handle('cases:restoreDocumentVersion', (event, payload) => {
     const { id, version } = payload || {};
     return casesService.restoreDocumentVersion(id, version, authService.getCurrentSession()?.id || null);
   });
-  safeHandle('cases:downloadDocument', async (event, payload) => {
+  handle('cases:downloadDocument', async (event, payload) => {
     const { id, version, fileName } = payload || {};
     if (!id || typeof fileName !== 'string' || !fileName.trim()) {
       throw new Error('بيانات تنزيل المستند غير مكتملة');
@@ -271,38 +435,38 @@ function registerCasesHandlers() {
   });
 
   // الماليات والأمانات
-  safeHandle('cases:getFinancialsByCaseId', (event, caseId) => {
+  handle('cases:getFinancialsByCaseId', (event, caseId) => {
     return casesService.getFinancialsByCaseId(caseId);
   });
 
-  safeHandle('cases:createFinancial', (event, data) => {
+  handle('cases:createFinancial', (event, data) => {
     return casesService.createFinancial(data || {});
   });
 
-  safeHandle('cases:updateFinancial', (event, payload) => {
+  handle('cases:updateFinancial', (event, payload) => {
     const { id, data } = payload || {};
     return casesService.updateFinancial(id, data || {});
   });
 
-  safeHandle('cases:deleteFinancial', (event, id) => {
+  handle('cases:deleteFinancial', (event, id) => {
     return casesService.deleteFinancial(id);
   });
 
   // الساعات
-  safeHandle('cases:getTimeLogsByCaseId', (event, caseId) => {
+  handle('cases:getTimeLogsByCaseId', (event, caseId) => {
     return casesService.getTimeLogsByCaseId(caseId);
   });
 
-  safeHandle('cases:createTimeLog', (event, data) => {
+  handle('cases:createTimeLog', (event, data) => {
     return casesService.createTimeLog(data || {});
   });
 
-  safeHandle('cases:updateTimeLog', (event, payload) => {
+  handle('cases:updateTimeLog', (event, payload) => {
     const { id, data } = payload || {};
     return casesService.updateTimeLog(id, data || {});
   });
 
-  safeHandle('cases:deleteTimeLog', (event, id) => {
+  handle('cases:deleteTimeLog', (event, id) => {
     return casesService.deleteTimeLog(id);
   });
 }

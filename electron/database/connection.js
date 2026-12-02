@@ -43,7 +43,7 @@ if (userDataDir !== ':memory:' && !fs.existsSync(userDataDir)) {
 // Only the account running the app may read the database folder (skipped for tests, which use a shared temp folder).
 if (process.env.NODE_ENV !== 'test') require('../security/dataLock').lockToOwner(userDataDir);
 const dbPath = userDataDir === ':memory:' ? ':memory:' : path.join(userDataDir, 'shop.db');
-const DATABASE_SCHEMA_VERSION = 46;
+const DATABASE_SCHEMA_VERSION = 47;
 const SALES_SCHEMA_VERSION = 6;
 
 const DATABASE_LOCK_TIMEOUT_MS = 30000;

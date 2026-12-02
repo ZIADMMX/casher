@@ -9,7 +9,11 @@
 const crypto = require('node:crypto');
 
 // Must match SYNC_TABLES in electron/database/migrations/syncMetadata.js (a test checks).
-const SYNC_TABLES = ['sales', 'sale_items', 'products', 'product_variants', 'customers', 'returns', 'shifts', 'orders'];
+const SYNC_TABLES = [
+  'sales', 'sale_items', 'products', 'product_variants', 'customers', 'returns', 'shifts', 'orders',
+  'order_items', 'customer_payments', 'suppliers', 'supplier_payments', 'purchases', 'purchase_items',
+  'inventory_movements', 'shift_expenses',
+];
 const MAX_RECORDS = 500;
 const MAX_FUTURE_MS = 5 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

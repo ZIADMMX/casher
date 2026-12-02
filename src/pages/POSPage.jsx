@@ -834,9 +834,9 @@ function POSPage({ onNavigate }) {
                 paperSize: settings.receipt_paper_size,
                 cashDrawerPin: Number(settings.cash_drawer_pin) === 5 ? 5 : 2,
                 openCashDrawer: paymentMethod === 'cash',
-                cutPaper: true,
+                cutPaper: settings.receipt_auto_cut !== '0',
               }
-            : { openCashDrawer: paymentMethod === 'cash', cutPaper: true };
+            : { openCashDrawer: paymentMethod === 'cash', cutPaper: settings.receipt_auto_cut !== '0' };
           printingApi.printReceipt(receiptSale, printerOptions).catch((err) => {
             console.error('فشل إرسال الفاتورة للطباعة:', err);
             if (settings.thermal_printer_name) {
@@ -917,7 +917,7 @@ function POSPage({ onNavigate }) {
         setMessage({ type: 'error', text: rawMsg });
       }
     }
-  }, [cart, isCreditInvalid, isCashInvalid, activeShift, discount, paymentMethod, sectorConfig.key, creditCustomerName, creditCustomerPhone, creditDueDate, cashReceived, changeDue, clearCart, loadProducts, refreshShift, onNavigate, activeSubscription, posCustomers, selectedCustomerId, useSubscriptionCredit, loyaltyPlan.points, refreshLoyalty, settings.thermal_printer_name, settings.receipt_paper_size, settings.cash_drawer_pin, activeTab, payingTab, payingItemIds, saleOrderMode, deliveryInfo]);
+  }, [cart, isCreditInvalid, isCashInvalid, activeShift, discount, paymentMethod, sectorConfig.key, creditCustomerName, creditCustomerPhone, creditDueDate, cashReceived, changeDue, clearCart, loadProducts, refreshShift, onNavigate, activeSubscription, posCustomers, selectedCustomerId, useSubscriptionCredit, loyaltyPlan.points, refreshLoyalty, settings.thermal_printer_name, settings.receipt_paper_size, settings.cash_drawer_pin, settings.receipt_auto_cut, activeTab, payingTab, payingItemIds, saleOrderMode, deliveryInfo]);
 
   // دوال إدارة الوردية من الـ POS
   const handleOpenStartShiftModal = async () => {

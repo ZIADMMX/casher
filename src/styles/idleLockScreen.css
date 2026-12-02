@@ -1,0 +1,60 @@
+/* Idle lock: opaque enough that no case data shows through. */
+.ils-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  direction: rtl;
+  background: rgba(250, 247, 242, 0.97);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+.ils-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 400px;
+  padding: 28px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #ffd2b8;
+  box-shadow: 0 30px 70px -24px rgba(214, 100, 50, 0.45);
+  color: #2b211c;
+  font-family: inherit;
+}
+
+.ils-panel h2 { margin: 0; font-size: 1.3rem; }
+.ils-panel p { margin: 0; color: #5b4a40; line-height: 1.7; font-size: 0.92rem; }
+.ils-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.88rem; }
+
+.ils-field input {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #ffd2b8;
+  border-radius: 14px;
+  background: #fff;
+  font: inherit;
+  color: #2b211c;
+}
+.ils-field input:focus-visible { outline: 2px solid #c2512b; outline-offset: 1px; }
+
+.ils-error { color: #b42318; font-size: 0.88rem; }
+.ils-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.ils-primary, .ils-secondary {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 14px;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ils-primary { background: linear-gradient(135deg, #ffdcc7, #ffb992 58%, #ffa173); color: #3a1f12; }
+.ils-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.ils-secondary { background: rgba(255, 255, 255, 0.8); border: 1px solid #ffd2b8; color: #3a1f12; }
+.ils-primary:focus-visible, .ils-secondary:focus-visible { outline: 2px solid #c2512b; outline-offset: 2px; }

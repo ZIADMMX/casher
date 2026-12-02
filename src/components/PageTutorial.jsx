@@ -281,10 +281,6 @@ const SINGLE_STEP_PAGES = {
     title: 'إدارة المؤسسة',
     description: 'تحكم في فروع مؤسستك المتعددة وإعدادات الربط المركزي.',
   },
-  workflows: {
-    title: 'مسارات العمل',
-    description: 'أنشئ مسارات عمل آلية لتسهيل الإجراءات وتقليل التدخل اليدوي.',
-  },
 };
 
 function buildSalariesSteps() {

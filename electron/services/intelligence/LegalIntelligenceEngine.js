@@ -49,7 +49,11 @@ class LegalIntelligenceEngine {
    * @param {string} caseType Case category (civil, criminal, misdemeanor, cassation, etc.)
    * @returns {number} Statutory limit in days
    */
-  getStatutoryLimitDays(caseType) {
+  getStatutoryLimitDays(caseType, judgmentKind = null) {
+    // The kind of the judgment itself decides first: an appeal court's judgment goes to cassation (60 days),
+    // and a summary (urgent) judgment is appealed within 15 days whatever the case type.
+    if (judgmentKind === 'appellate') return 60;
+    if (judgmentKind === 'summary') return 15;
     const type = String(caseType || '').toLowerCase().trim();
     // "criminal" is what the case form stores for the "جنائي وجنح" type. It gets the short misdemeanor period:
     // the earlier date is the safe one when a file mixes felonies (cassation, 60 days) and misdemeanors.
@@ -123,9 +127,10 @@ class LegalIntelligenceEngine {
    * @param {string} [params.verdictDate] ISO/YYYY-MM-DD verdict date (if testing or manual)
    * @param {string} [params.caseType] Case type (civil, misdemeanor, cassation, etc.)
    * @param {string} [params.status] Current case status ('active', 'judged', 'appealed', 'closed')
+   * @param {string} [params.judgmentKind] 'ordinary' | 'summary' | 'appellate' (default: decided by the case type)
    * @returns {Object} Statutory deadline report
    */
-  calculateStatutoryDeadlines({ caseId = null, verdictDate = null, caseType = null, status = null } = {}) {
+  calculateStatutoryDeadlines({ caseId = null, verdictDate = null, caseType = null, status = null, judgmentKind = null } = {}) {
     return this.breaker.executeSync(
       () => {
         let dbCase = null;
@@ -168,7 +173,7 @@ class LegalIntelligenceEngine {
           };
         }
 
-        const statutoryDays = this.getStatutoryLimitDays(effectiveCaseType);
+        const statutoryDays = this.getStatutoryLimitDays(effectiveCaseType, judgmentKind);
         const verdictIso = String(effectiveVerdictDate).slice(0, 10);
         const verdictOk = /^\d{4}-\d{2}-\d{2}$/.test(verdictIso) && localIso(parseLocalIso(verdictIso)) === verdictIso;
         if (!verdictOk) {

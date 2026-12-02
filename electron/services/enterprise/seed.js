@@ -1,9 +1,8 @@
-// Startup seed: installs the built-in modules, profiles, roles and workflows.
+// Startup seed: installs the built-in modules, profiles and roles.
 const { logError } = require('../logger.service');
 const enterpriseRepo = require('../../repositories/enterprise.repository');
 const { DEFAULT_MODULES, DEFAULT_PROFILES, PROFILE_BASELINE_MODULES, DEFAULT_ROLES } = require('./defaults');
 const { setActiveBusinessProfile } = require('./profiles');
-const { seedDefaultWorkflows } = require('./workflows');
 
 // Sectors that were dropped: installs that still have them go back to retail.
 const RETIRED_PROFILES = ['electronics', 'spare_parts'];
@@ -147,7 +146,6 @@ function seedEnterpriseDefaults() {
       }
     }
 
-    seedDefaultWorkflows();
     return true;
 
   } catch (err) {

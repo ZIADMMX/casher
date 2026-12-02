@@ -8,6 +8,10 @@ const { readTableFile } = require('../services/excel.util');
 const { exportToExcelOrCsv } = require('../services/export.service');
 const crmAttachments = require('../services/crmAttachments.service');
 const dailyMessages = require('../services/dailyMessages.service');
+const quotes = require('../services/crmQuotes.service');
+const crmMerge = require('../services/crmMerge.service');
+const crmCalendar = require('../services/crmCalendar.service');
+const crmReports = require('../services/crmReports.service');
 const { recordAudit } = require('../repositories/crm/audit');
 
 function registerCRMHandlers() {
@@ -26,7 +30,39 @@ function registerCRMHandlers() {
   });
 
   safeHandle('crm:getAllOpportunities', (event, filters) => {
-    return crmService.getAllOpportunities(filters);
+    return quotes.withQuoteSummary(crmService.getAllOpportunities(filters));
+  });
+
+  safeHandle('crm:getQuotes', (event, opportunityId) => quotes.getQuotes(opportunityId));
+  safeHandle('crm:getQuote', (event, id) => quotes.getQuote(id));
+  safeHandle('crm:searchQuoteItems', (event, term) => quotes.searchItems(term));
+  safeHandle('crm:previewQuote', (event, data) => quotes.previewQuote(data));
+  safeHandle('crm:printQuote', (event, id) => quotes.printQuote(id));
+  safeHandle('crm:createQuote', (event, data) => quotes.createQuote(data, userId()));
+  safeHandle('crm:setQuoteStatus', (event, payload) => quotes.setStatus(payload?.id, payload?.status, userId()));
+  safeHandle('crm:convertQuoteToSale', (event, payload) => quotes.convertToSale(payload, userId()));
+
+  safeHandle('crm:getCalendar', (event, filters) => crmCalendar.getCalendar(filters));
+  // Merging deletes a record for good, so it is an admin action like anonymizing a customer.
+  safeHandle('crm:findDuplicates', (event, kind) => {
+    authService.requireAdmin();
+    return crmMerge.findDuplicates(kind);
+  });
+  safeHandle('crm:previewMerge', (event, data) => {
+    authService.requireAdmin();
+    return crmMerge.preview(data);
+  });
+  safeHandle('crm:mergeRecords', (event, data) => {
+    authService.requireAdmin();
+    return crmMerge.merge(data, userId());
+  });
+
+  safeHandle('crm:getReports', (event, filters) => crmReports.getReport(filters));
+  safeHandle('crm:printReport', (event, filters) => crmReports.printReport(filters));
+  safeHandle('crm:exportReport', async (event, filters) => {
+    const rows = crmReports.reportRows(crmReports.getReport(filters));
+    recordAudit('export', 0, 'report_exported', { rows: rows.length }, userId());
+    return exportToExcelOrCsv(rows, 'تقرير CRM', 'crm-report.xlsx');
   });
 
   safeHandle('crm:updateOpportunityStage', (event, payload) => {

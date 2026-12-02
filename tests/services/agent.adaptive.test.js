@@ -1,6 +1,6 @@
 const { askAgent } = require('../../electron/services/agent/agent.service');
 const { TOOLS } = require('../../electron/services/agent/tools');
-const { runTurn } = require('../../agent-service/src/turn');
+const { runTurn } = require('../../ai-agent-standalone/legacy-agent-service/src/turn');
 
 const call = (id, name, args) => ({
   id,

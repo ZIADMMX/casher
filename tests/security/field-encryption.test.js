@@ -1,0 +1,68 @@
+// National id, power-of-attorney numbers and case notes are sealed in the table and plain in what the app reads.
+const originalUserDataDir = process.env.FOX_USER_DATA_DIR;
+process.env.FOX_USER_DATA_DIR = ':memory:';
+const { db, runAllMigrations, closeDatabase } = require('../../electron/database/db');
+if (originalUserDataDir === undefined) delete process.env.FOX_USER_DATA_DIR;
+else process.env.FOX_USER_DATA_DIR = originalUserDataDir;
+
+const casesRepo = require('../../electron/repositories/cases.repository');
+const customersRepo = require('../../electron/repositories/customers.repository');
+const { sealExistingLegalFields } = require('../../electron/repositories/cases/sealExisting');
+const { isSealed } = require('../../electron/security/fieldCrypto');
+
+describe('legal field encryption', () => {
+  let clientId;
+  beforeAll(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    runAllMigrations();
+    clientId = Number(db.prepare("INSERT INTO customers (name, phone) VALUES ('client', '01012345678')").run().lastInsertRowid);
+  });
+  afterAll(() => {
+    console.log.mockRestore();
+    closeDatabase();
+  });
+
+  it('case POA number and notes are sealed on disk and plain when read', () => {
+    const created = casesRepo.createCase({
+      case_number: '1', court_name: 'court', client_id: clientId, opponent_name: 'opp', subject: 's',
+      power_of_attorney_num: 'POA-1452', notes: 'privileged note',
+    });
+    const raw = db.prepare('SELECT power_of_attorney_num, notes FROM legal_cases WHERE id = ?').get(created.id);
+    expect(isSealed(raw.power_of_attorney_num)).toBe(true);
+    expect(isSealed(raw.notes)).toBe(true);
+    expect(created.power_of_attorney_num).toBe('POA-1452');
+    expect(casesRepo.getAllCases({})[0].notes).toBe('privileged note');
+
+    const updated = casesRepo.updateCase(created.id, { notes: 'changed' });
+    expect(updated.notes).toBe('changed');
+    expect(isSealed(db.prepare('SELECT notes FROM legal_cases WHERE id = ?').get(created.id).notes)).toBe(true);
+  });
+
+  it('client POA number is sealed and read back plain', () => {
+    const mandate = customersRepo.createPowerOfAttorney({ customer_id: clientId, number: '777', issued_at: '2026-01-01', scope: 'all' });
+    expect(mandate.number).toBe('777');
+    expect(isSealed(db.prepare('SELECT number FROM customer_power_of_attorneys WHERE id = ?').get(mandate.id).number)).toBe(true);
+    expect(customersRepo.updatePowerOfAttorney(mandate.id, { number: '888' }).number).toBe('888');
+    expect(customersRepo.getPowerOfAttorneys(clientId)[0].number).toBe('888');
+  });
+
+  it('national id inside the legal profile is sealed and read back plain', () => {
+    customersRepo.updateLegalProfile(clientId, JSON.stringify({ kind: 'person', national_id: '29901011234567' }));
+    const raw = db.prepare('SELECT legal_profile FROM customers WHERE id = ?').get(clientId).legal_profile;
+    expect(raw).not.toContain('29901011234567');
+    expect(JSON.parse(customersRepo.getById(clientId).legal_profile).national_id).toBe('29901011234567');
+    expect(JSON.parse(customersRepo.getAll().find((c) => c.id === clientId).legal_profile).national_id).toBe('29901011234567');
+  });
+
+  it('rows saved in plain form are sealed by the one-time pass and still read the same', () => {
+    db.prepare("UPDATE legal_cases SET notes = 'old plain note', power_of_attorney_num = 'OLD-1'").run();
+    db.prepare("UPDATE customer_power_of_attorneys SET number = 'OLD-2'").run();
+    db.prepare('UPDATE customers SET legal_profile = ? WHERE id = ?').run(JSON.stringify({ national_id: '30001011234567' }), clientId);
+    expect(sealExistingLegalFields()).toBeGreaterThanOrEqual(3);
+    expect(isSealed(db.prepare('SELECT notes FROM legal_cases').get().notes)).toBe(true);
+    expect(casesRepo.getAllCases({})[0].notes).toBe('old plain note');
+    expect(customersRepo.getPowerOfAttorneys(clientId)[0].number).toBe('OLD-2');
+    expect(JSON.parse(customersRepo.getById(clientId).legal_profile).national_id).toBe('30001011234567');
+    expect(sealExistingLegalFields()).toBe(0);
+  });
+});

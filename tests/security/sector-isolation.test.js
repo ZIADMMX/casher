@@ -138,13 +138,12 @@ describe('Sector Page Isolation Policies', () => {
       });
     });
 
-    test('Salon Barbershop has its salon page, hides unrelated appointments, branches, suppliers, and workflows', () => {
+    test('Salon Barbershop has its salon page, hides unrelated appointments, branches, and suppliers', () => {
       expect(isBusinessProfilePageEnabled('salon', 'salon_barbershop')).toBe(true);
       expect(isBusinessProfilePageEnabled('salon', 'salon_barbershop', (key) => key !== 'salon')).toBe(false);
       expect(isBusinessProfilePageEnabled('appointments', 'salon_barbershop')).toBe(false);
       expect(isBusinessProfilePageEnabled('branches', 'salon_barbershop')).toBe(false);
       expect(isBusinessProfilePageEnabled('suppliers', 'salon_barbershop')).toBe(false);
-      expect(isBusinessProfilePageEnabled('workflows', 'salon_barbershop')).toBe(false);
       expect(isBusinessProfilePageEnabled('products', 'salon_barbershop')).toBe(true);
       expect(isBusinessProfilePageEnabled('subscriptions', 'salon_barbershop')).toBe(true);
       expect(isBusinessProfilePageEnabled('commissions', 'salon_barbershop')).toBe(true);

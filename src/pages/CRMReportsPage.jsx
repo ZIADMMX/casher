@@ -1,222 +1,220 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as crmApi from '../api/crm.js';
-import * as customersApi from '../api/customers.js';
 import CRMHeader from '../components/crm/CRMHeader.jsx';
 import {
-  BriefcaseIcon, ChartIcon, PercentIcon, RefreshIcon, TrendUpIcon, UserPlusIcon, UsersIcon,
+  ArrowUpIcon, BriefcaseIcon, ChartIcon, DownloadIcon, PercentIcon, PrinterIcon, TrendUpIcon, UserPlusIcon,
 } from '../components/icons/PosIcons.jsx';
-import { num } from '../components/crm/crmFormat.js';
+import { money, num } from '../components/crm/crmFormat.js';
 import '../styles/crm-overview.css';
 import '../styles/crm-reports.css';
 
-function formatCurrency(value) {
-  return `${Number(value || 0).toLocaleString('ar-EG')} ج.م`;
+const pad = (n) => String(n).padStart(2, '0');
+const key = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+
+/** The dates a preset button stands for; the main process validates whatever is sent. */
+export function presetRange(preset, today = new Date()) {
+  if (preset === 'week') return { from: key(addDays(today, -6)), to: key(today) };
+  if (preset === 'quarter') return { from: key(new Date(today.getFullYear(), today.getMonth() - 2, 1)), to: key(new Date(today.getFullYear(), today.getMonth() + 1, 0)) };
+  if (preset === 'year') return { from: key(new Date(today.getFullYear(), 0, 1)), to: key(new Date(today.getFullYear(), 11, 31)) };
+  return { from: key(new Date(today.getFullYear(), today.getMonth(), 1)), to: key(new Date(today.getFullYear(), today.getMonth() + 1, 0)) };
+}
+
+const PRESETS = [['week', 'آخر ٧ أيام'], ['month', 'الشهر'], ['quarter', '٣ شهور'], ['year', 'السنة'], ['custom', 'مخصص']];
+const FUNNEL = {
+  leads: ['عملاء محتملون', 'var(--color-text-disabled)'],
+  contacted: ['تم التواصل', 'var(--color-text-muted)'],
+  qualified: ['مؤهَّل', 'var(--color-info)'],
+  deals: ['صفقات', 'var(--color-primary)'],
+  won: ['صفقات رابحة', 'var(--color-success)'],
+};
+
+function Delta({ change, unit }) {
+  if (change == null) return null;
+  const up = change >= 0;
+  return (
+    <span className={`crm-rp-delta crm-rp-delta--${up ? 'up' : 'down'}`}>
+      <ArrowUpIcon size={13} />
+      {num(Math.abs(change))}{unit} <small>عن الفترة السابقة</small>
+    </span>
+  );
+}
+
+function Meter({ label, value, caption, percent, color }) {
+  return (
+    <div className="crm-rp-meter">
+      <div className="crm-rp-meterhead"><span>{label}</span><b>{value}</b></div>
+      <div className="crm-rp-meterbar"><i style={{ width: `${percent}%`, '--meter-color': color }} /></div>
+      <small>{caption}</small>
+    </div>
+  );
 }
 
 function CRMReportsPage() {
-  const [customers, setCustomers] = useState([]);
-  const [leads, setLeads] = useState([]);
-  const [opportunities, setOpportunities] = useState([]);
-  const [stages, setStages] = useState([]);
+  const [preset, setPreset] = useState('month');
+  const [range, setRange] = useState(() => presetRange('month'));
+  const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
-  const loadReports = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [customerList, opportunityList, leadList, stageList] = await Promise.all([
-        customersApi.getAllCustomersWithStats(),
-        crmApi.getAllCRMOpportunities(),
-        crmApi.getCRMLeads({}),
-        crmApi.getCRMPipelineStages(),
-      ]);
-      setCustomers(Array.isArray(customerList) ? customerList : []);
-      setOpportunities(Array.isArray(opportunityList) ? opportunityList : []);
-      setLeads(Array.isArray(leadList) ? leadList : []);
-      setStages(Array.isArray(stageList) ? stageList : []);
+      setReport(await crmApi.getCRMReports(range.from, range.to));
     } catch (loadError) {
       console.error('Failed to load CRM reports:', loadError);
       setError(loadError.message || 'تعذر تحميل تقارير CRM');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [range]);
 
-  useEffect(() => {
-    loadReports();
-  }, [loadReports]);
+  useEffect(() => { load(); }, [load]);
 
-  const report = useMemo(() => {
-    const won = opportunities.filter((item) => item.stage === 'won');
-    const lost = opportunities.filter((item) => item.stage === 'lost');
-    const open = opportunities.filter((item) => !['won', 'lost'].includes(item.stage));
-    const closedCount = won.length + lost.length;
-    const stageCounts = stages.map((stage) => {
-      const stageOpportunities = opportunities.filter((item) => (
-        Number(item.pipeline_stage_id) === Number(stage.id)
-        || (!item.pipeline_stage_id && item.stage === stage.stage_key)
-      ));
-      return {
-        ...stage,
-        count: stageOpportunities.length,
-        value: stageOpportunities.reduce((total, item) => total + (Number(item.expected_value) || 0), 0),
-      };
-    });
+  const choose = (next) => {
+    setPreset(next);
+    if (next !== 'custom') setRange(presetRange(next));
+  };
 
-    const sources = new Map();
-    leads.forEach((lead) => {
-      const source = lead.source || 'غير محدد';
-      sources.set(source, (sources.get(source) || 0) + 1);
-    });
+  const output = async (action, done) => {
+    setError('');
+    setMessage('');
+    try {
+      const result = await action(range.from, range.to);
+      if (!result?.canceled && done) setMessage(done);
+    } catch (err) {
+      setError(err.message || 'تعذر تنفيذ العملية');
+    }
+  };
 
-    const team = new Map();
-    opportunities.forEach((opportunity) => {
-      const name = opportunity.assigned_username || 'غير معيّن';
-      const member = team.get(name) || { name, count: 0, wonValue: 0 };
-      member.count += 1;
-      if (opportunity.stage === 'won') {
-        member.wonValue += Number(opportunity.expected_value) || 0;
-      }
-      team.set(name, member);
-    });
-
-    return {
-      openCount: open.length,
-      openValue: open.reduce((total, item) => total + (Number(item.expected_value) || 0), 0),
-      forecastValue: open.reduce((total, item) => (
-        total + (Number(item.expected_value) || 0) * (Number(item.probability) || 0) / 100
-      ), 0),
-      wonValue: won.reduce((total, item) => total + (Number(item.expected_value) || 0), 0),
-      conversionRate: closedCount ? Math.round((won.length / closedCount) * 100) : 0,
-      stageCounts,
-      sources: [...sources.entries()]
-        .map(([source, count]) => ({ source, count }))
-        .sort((first, second) => second.count - first.count),
-      team: [...team.values()].sort((first, second) => second.wonValue - first.wonValue),
-      lossReasons: [...lost.reduce((map, item) => {
-        const reason = item.lost_reason?.trim() || 'بدون سبب';
-        return map.set(reason, (map.get(reason) || 0) + 1);
-      }, new Map())]
-        .map(([reason, count]) => ({ reason, count }))
-        .sort((first, second) => second.count - first.count),
-    };
-  }, [leads, opportunities, stages]);
-
-  const show = (value) => (loading ? '—' : value);
-  const activeLeads = leads.filter((lead) => !['converted', 'lost'].includes(lead.status)).length;
-  const kpis = [
-    { label: 'إجمالي جهات الاتصال', Icon: UsersIcon, value: num(customers.length), hint: 'العملاء المسجلون في CRM' },
-    { label: 'عملاء محتملون نشطون', Icon: UserPlusIcon, value: num(activeLeads), hint: 'فرص تحتاج إلى متابعة' },
-    { label: 'الصفقات المفتوحة', Icon: BriefcaseIcon, value: num(report.openCount), hint: `${formatCurrency(report.openValue)} قيمة متوقعة` },
-    { label: 'التوقع المرجّح', Icon: TrendUpIcon, value: formatCurrency(report.forecastValue), hint: 'بحسب احتمالات إغلاق الصفقات' },
-    { label: 'معدل نجاح الإغلاق', Icon: PercentIcon, value: `${num(report.conversionRate)}٪`, hint: `${formatCurrency(report.wonValue)} قيمة الصفقات الرابحة` },
+  const kpi = report?.kpis;
+  const show = (value) => (loading && !report ? '—' : value);
+  const cards = report && [
+    { label: 'عملاء محتملون جدد', Icon: UserPlusIcon, value: num(kpi.leadsNew.value), delta: <Delta change={kpi.leadsNew.change} unit="٪" /> },
+    { label: 'تحويل العملاء المحتملين', Icon: PercentIcon, value: `${num(kpi.leadConversion.value)}٪`, delta: <Delta change={kpi.leadConversion.change} unit=" نقطة" /> },
+    { label: 'الصفقات المفتوحة', Icon: BriefcaseIcon, value: num(report.forecast.openDeals), hint: `${money(report.forecast.openValue)} قيمة متوقعة` },
+    { label: 'التوقع المرجّح', Icon: TrendUpIcon, value: money(report.forecast.weightedValue), hint: `المتوقع إغلاقه في الفترة: ${money(report.forecast.closing.weightedValue)} (${num(report.forecast.closing.deals)} صفقة)` },
+    { label: 'معدل نجاح الإغلاق', Icon: ChartIcon, value: `${num(kpi.winRate.value)}٪`, delta: <Delta change={kpi.winRate.change} unit=" نقطة" /> },
   ];
+  const topFunnel = Math.max(...(report?.funnel || []).map((step) => step.count), 1);
+  const topMonth = Math.max(...(report?.monthly || []).flatMap((m) => [m.current, m.previous]), 1);
+  const topSource = Math.max(...(report?.sources || []).map((s) => s.wonValue), 1);
+  const topLoss = Math.max(...(report?.lossReasons || []).map((l) => l.count), 1);
+  const monthName = (value) => new Date(`${value}-01T00:00:00`).toLocaleDateString('ar-EG', { month: 'long' });
+  const sources = (report?.sources || []).filter((s) => s.wonValue > 0).slice(0, 7);
 
   return (
     <main className="crm-ds crm-reports">
-      <CRMHeader
-        icon={ChartIcon}
-        title="تقارير وتحليلات العملاء"
-        subtitle="ملخص العملاء المحتملين والصفقات ومصادر التواصل وأداء الفريق."
-      >
-        <button type="button" className="crm-ov-btn" onClick={loadReports} disabled={loading}>
-          <RefreshIcon size={18} />
-          {loading ? 'جارٍ التحديث...' : 'تحديث التقارير'}
+      <CRMHeader icon={ChartIcon} title="تقارير وتحليلات العملاء" subtitle="من أين بييجي العملاء، وفين بنخسر، ومين بيقفل أكتر — بالفترة اللي تختارها.">
+        <button type="button" className="crm-ov-btn" onClick={() => output(crmApi.exportCRMReport, 'تم تصدير التقرير.')} disabled={!report}>
+          <DownloadIcon size={18} /> تصدير Excel
+        </button>
+        <button type="button" className="crm-ov-btn crm-ov-btn--primary" onClick={() => output(crmApi.printCRMReport)} disabled={!report}>
+          <PrinterIcon size={18} /> طباعة / PDF
         </button>
       </CRMHeader>
+
+      <div className="crm-ov-card crm-rp-bar">
+        <div className="crm-rp-seg" role="group" aria-label="الفترة">
+          {PRESETS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={preset === id} onClick={() => choose(id)}>{label}</button>
+          ))}
+        </div>
+        <div className="crm-rp-dates">
+          <label>من <input type="date" aria-label="من تاريخ" value={range.from} onChange={(e) => { setPreset('custom'); setRange({ ...range, from: e.target.value }); }} /></label>
+          <label>إلى <input type="date" aria-label="إلى تاريخ" value={range.to} onChange={(e) => { setPreset('custom'); setRange({ ...range, to: e.target.value }); }} /></label>
+          {report?.previousPeriod && <span className="crm-rp-vs">{`مقارنة بـ ${report.previousPeriod.from} → ${report.previousPeriod.to}`}</span>}
+        </div>
+      </div>
 
       {error && (
         <div className="crm-reports-error" role="alert">
           <span>{error}</span>
-          <button type="button" className="crm-ov-btn crm-ov-btn--sm" onClick={loadReports} disabled={loading}>
-            إعادة المحاولة
-          </button>
+          <button type="button" className="crm-ov-btn crm-ov-btn--sm" onClick={load} disabled={loading}>إعادة المحاولة</button>
         </div>
       )}
+      {message && <div className="crm-success-banner" role="status">{message}</div>}
 
       <section className="crm-ov-kpis crm-reports-kpis" aria-label="المؤشرات الرئيسية">
-        {kpis.map(({ label, Icon, value, hint }) => (
+        {(cards || Array.from({ length: 5 }, (_, i) => ({ label: `…${i}`, Icon: ChartIcon }))).map(({ label, Icon, value, hint, delta }) => (
           <article key={label} className="crm-ov-card crm-ov-kpi">
-            <span className="crm-ov-kpi-label">
-              <span className="crm-ov-chip"><Icon size={18} /></span>
-              {label}
-            </span>
+            <span className="crm-ov-kpi-label"><span className="crm-ov-chip"><Icon size={18} /></span>{report ? label : ''}</span>
             <strong className="crm-ov-kpi-value crm-reports-kpi-value">{show(value)}</strong>
-            <span className="crm-ov-hint">{show(hint)}</span>
+            {delta || <span className="crm-ov-hint">{show(hint)}</span>}
           </article>
         ))}
       </section>
 
-      <section className="crm-ov-panels crm-reports-panels">
-        <ReportPanel
-          title="مسار الصفقات"
-          subtitle="توزيع الصفقات حسب المرحلة الحالية"
-          count={`${num(opportunities.length)} صفقة`}
-          rows={report.stageCounts.map((stage) => ({
-            key: stage.id, label: stage.label, count: stage.count, meta: `${num(stage.count)} · ${formatCurrency(stage.value)}`,
-            tone: stage.outcome === 'won' ? 'won' : stage.outcome === 'lost' ? 'lost' : '',
-          }))}
-          empty={loading ? 'جارٍ تحميل المراحل...' : 'لا توجد مراحل أو صفقات مسجلة بعد.'}
-        />
-        <ReportPanel
-          title="مصادر العملاء المحتملين"
-          subtitle="القنوات التي يصل منها عملاؤك"
-          rows={report.sources.slice(0, 7).map(({ source, count }) => ({ key: source, label: source, count, meta: num(count), tone: 'info' }))}
-          empty={loading ? 'جارٍ تحميل المصادر...' : 'لا توجد مصادر مسجلة بعد.'}
-        />
-        <ReportPanel
-          title="أسباب خسارة الصفقات"
-          subtitle="من السبب اللي بيتكتب وقت نقل الصفقة لخاسرة"
-          rows={report.lossReasons.slice(0, 7).map(({ reason, count }) => ({ key: reason, label: reason, count, meta: num(count), tone: 'lost' }))}
-          empty={loading ? 'جارٍ التحميل...' : 'مفيش صفقات خاسرة لحد دلوقتي.'}
-        />
-        <ReportPanel
-          title="أداء فريق المبيعات"
-          subtitle="قيمة الصفقات الرابحة لكل مسؤول"
-          rows={report.team.slice(0, 7).map((member) => ({
-            key: member.name, label: member.name, count: member.wonValue,
-            meta: `${num(member.count)} صفقة · ${formatCurrency(member.wonValue)}`, tone: 'won',
-          }))}
-          empty={loading ? 'جارٍ تحميل أداء الفريق...' : 'لا توجد صفقات مسجلة بعد.'}
-        />
-      </section>
-    </main>
-  );
-}
-
-/** One card of labelled bars, each bar relative to the largest row. */
-function ReportPanel({ title, subtitle, count, rows, empty }) {
-  const max = Math.max(...rows.map((row) => row.count), 1);
-  return (
-    <article className="crm-ov-card crm-ov-panel">
-      <div className="crm-ov-panel-head">
-        <div>
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-        </div>
-        {count && <span className="crm-ov-pill">{count}</span>}
-      </div>
-      {rows.length ? (
-        <ul className="crm-ov-bars">
-          {rows.map((row) => (
-            <li key={row.key} className="crm-ov-bar-row">
-              <div className="crm-ov-bar-body">
-                <div className="crm-ov-bar-label"><span>{row.label}</span><span>{row.meta}</span></div>
-                <div className="crm-ov-track">
-                  <div
-                    className={`crm-ov-fill ${row.tone ? `crm-ov-fill--${row.tone}` : ''}`}
-                    style={{ '--bar-w': `${(row.count / max) * 100}%` }}
-                  />
+      {report && (
+        <>
+          <section className="crm-rp-split">
+            <article className="crm-ov-card crm-rp-card">
+              <header><h2>قمع المبيعات</h2><span>من عميل محتمل إلى صفقة رابحة</span></header>
+              {report.funnel.map((step) => (
+                <div key={step.key} className="crm-rp-step">
+                  <span>{FUNNEL[step.key][0]}</span>
+                  <div className="crm-rp-steptrack">
+                    <div className="crm-rp-stepfill" style={{ width: `${(step.count / topFunnel) * 100}%`, '--step-color': FUNNEL[step.key][1] }}>{num(step.count)}</div>
+                  </div>
+                  <span className="crm-rp-steprate">{step.rate == null ? '' : `${num(step.rate)}٪`}</span>
                 </div>
+              ))}
+              <p className="crm-rp-note">النسبة على اليمين = اللي كمّل للمرحلة دي من اللي قبلها.</p>
+            </article>
+
+            <article className="crm-ov-card crm-rp-card">
+              <header>
+                <h2>قيمة الصفقات الرابحة شهريًا</h2>
+                <span className="crm-rp-legend"><span><i style={{ background: 'var(--color-primary)' }} />الحالي</span><span><i style={{ background: 'color-mix(in srgb, var(--color-primary) 35%, var(--color-surface))' }} />السنة السابقة</span></span>
+              </header>
+              <div className="crm-rp-chart" role="img" aria-label="قيمة الصفقات الرابحة لكل شهر">
+                {report.monthly.map((m) => (
+                  <div key={m.month} className="crm-rp-month" title={`${monthName(m.month)}: ${money(m.current)}`}>
+                    <div className="crm-rp-bar-now" style={{ height: `${(m.current / topMonth) * 100}%` }} />
+                    <div className="crm-rp-bar-prev" style={{ height: `${(m.previous / topMonth) * 100}%` }} />
+                  </div>
+                ))}
               </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="crm-report-empty">{empty}</p>
+              <div className="crm-rp-months">{report.monthly.map((m) => <span key={m.month}>{monthName(m.month)}</span>)}</div>
+            </article>
+          </section>
+
+          <section className="crm-rp-three">
+            <article className="crm-ov-card crm-rp-card">
+              <header><h2>أربح مصدر للعملاء</h2>{report.bestSource && <span>الأفضل: <b>{report.bestSource}</b></span>}</header>
+              {sources.length === 0 && <p className="crm-report-empty">مفيش صفقات رابحة مرتبطة بمصدر في الفترة دي.</p>}
+              {sources.map((s) => (
+                <Meter key={s.source} label={s.source} value={money(s.wonValue)} percent={(s.wonValue / topSource) * 100} caption={`تحويل ${num(s.conversionRate)}٪ · ${num(s.wonDeals)} صفقة`} />
+              ))}
+            </article>
+
+            <article className="crm-ov-card crm-rp-card">
+              <header><h2>أسباب خسارة الصفقات</h2><span>القيمة الضايعة {money(report.lostValue)}</span></header>
+              {report.lossReasons.length === 0 && <p className="crm-report-empty">مفيش صفقات خاسرة في الفترة دي.</p>}
+              {report.lossReasons.slice(0, 7).map((l) => (
+                <Meter key={l.reason} label={l.reason} value={num(l.count)} percent={(l.count / topLoss) * 100} color="var(--color-danger)" caption={money(l.value)} />
+              ))}
+            </article>
+
+            <article className="crm-ov-card crm-rp-card">
+              <header><h2>أداء فريق المبيعات</h2></header>
+              <div className="crm-rp-team crm-rp-team--head"><span>المسؤول</span><span>صفقات</span><span>نسبة الفوز</span><span>قيمة الرابحة</span></div>
+              {report.owners.length === 0 && <p className="crm-report-empty">مفيش صفقات في الفترة دي.</p>}
+              {report.owners.slice(0, 7).map((o) => (
+                <div key={o.name} className="crm-rp-team">
+                  <span>{o.name}</span>
+                  <span className="crm-rp-num">{num(o.deals)}</span>
+                  <span className={o.winRate >= 50 ? 'crm-rp-rate-good' : 'crm-rp-rate-low'}>{num(o.winRate)}٪</span>
+                  <b>{money(o.wonValue)}</b>
+                </div>
+              ))}
+            </article>
+          </section>
+        </>
       )}
-    </article>
+    </main>
   );
 }
 

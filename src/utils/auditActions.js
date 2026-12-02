@@ -23,6 +23,10 @@ export function getActionMeta(actionType) {
       return { icon: '🔑', label: 'دخول' };
     case 'logout':
       return { icon: '🚪', label: 'خروج' };
+    case 'screen_unlock':
+      return { icon: '🔓', label: 'فتح قفل الشاشة' };
+    case 'case_activity':
+      return { icon: '⚖️', label: 'نشاط على قضية' };
     case 'failed_login':
       return { icon: '🚫', label: 'دخول خاطئ' };
     default:

@@ -4,9 +4,17 @@ const repo = require('../repositories/autoWorkshop.repository');
 const purchases = require('./purchases.service');
 const auth = require('./auth.service');
 const SettingsRepository = require('../repositories/settings.repository');
-const { warrantyUntilFor } = require('./enterprise/workflows');
 const INTAKE = require('../../shared/vehicleIntake.json');
 const { localIso, addDaysIso } = require('../utils/localDate');
+
+// Repair warranty starts the day the customer pays, not the day the order was opened.
+function warrantyUntilFor(order, from = new Date()) {
+  const days = Math.trunc(Number(order?.warranty_days) || 0);
+  if (days <= 0) return null;
+  const until = new Date(from.getTime());
+  until.setDate(until.getDate() + days);
+  return localIso(until);
+}
 
 // Workshop notifications: bell + in-app toast + a Windows toast. They never break the action that raised them.
 function alertWorkshop(payload) {

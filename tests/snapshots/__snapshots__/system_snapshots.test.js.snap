@@ -276,7 +276,5 @@ exports[`System Snapshot Tests (اختبارات اللقطات والقوالب
   "users",
   "warehouse_stock",
   "warehouses",
-  "workflow_definitions",
-  "workflow_statuses",
 ]
 `;

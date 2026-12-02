@@ -178,6 +178,8 @@ function migrateCourtsTables(dbInstance = db) {
   if (caseColumns.length) {
     addColumnIfMissing('legal_cases', 'verdict_result', "TEXT CHECK(verdict_result IN ('favorable', 'partial', 'unfavorable'))", dbInstance);
     addColumnIfMissing('legal_cases', 'verdict_date', 'TEXT', dbInstance);
+    // A confidential case opens only for its lawyer and for `cases.view_all`, even when lawyer isolation is off.
+    addColumnIfMissing('legal_cases', 'is_confidential', 'INTEGER NOT NULL DEFAULT 0', dbInstance);
   }
 }
 

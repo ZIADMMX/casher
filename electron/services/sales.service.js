@@ -39,6 +39,7 @@ function createSale({
   tabItemIds,
   delivery,
   workOrderId,
+  quoteId,
   loyaltyRedeemPoints,
   idempotencyKey,
 }) {
@@ -91,6 +92,15 @@ function createSale({
       workOrder = billing.order;
       items = billing.items;
       customerId = customerId || workOrder.customer_id;
+    }
+    // A CRM quote is billed from the quote itself: lines, prices and discount are the server's.
+    let fixedPrices = false;
+    if (quoteId !== undefined && quoteId !== null) {
+      const billing = require('./crmQuotes.service').getBilling(quoteId);
+      items = billing.items;
+      discount = billing.discount;
+      customerId = customerId || billing.quote.customer_id;
+      fixedPrices = true;
     }
     if (!items || items.length === 0) {
       throw new Error('السلة فارغة');
@@ -158,7 +168,7 @@ function createSale({
           effectiveUnitPrice = Number(unit.selling_price);
           stockDeductionFactor = Number(unit.conversion_factor) || 1;
         }
-      } else if (tableTab || workOrder) {
+      } else if (tableTab || workOrder || fixedPrices) {
         // A table check or a work order: the price was fixed by the server.
         effectiveUnitPrice = Number(item.unitPrice);
       } else if (item.scaleBarcode) {

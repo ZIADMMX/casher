@@ -15,7 +15,7 @@ vi.mock('../../src/api/bridge.js', async (importOriginal) => {
   };
 });
 vi.mock('../../src/api/ai.js', () => ({
-  evaluateGymMemberChurnRisk: vi.fn(async () => ({ isReliable: false })),
+  evaluateGymMemberChurnRisk: Object.assign(vi.fn(async () => ({ isReliable: false })), { isAvailable: () => true }),
 }));
 vi.mock('../../src/api/customers.js', () => ({
   getAllCustomersWithStats: vi.fn(),
