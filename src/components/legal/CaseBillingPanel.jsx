@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as legalApi from '../../api/legal.js';
+import { legalConfirm } from './legalFeedback.jsx';
 
 const money = (value) => `${(Number(value) || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 })} ج.م`;
 const TRUST_LABELS = { deposit: 'إيداع من الموكل', expense: 'مصروف دُفع من الأمانة', fees_transfer: 'تحويل لأتعاب المكتب', refund: 'رد للموكل' };
@@ -89,8 +90,8 @@ export default function CaseBillingPanel({ caseData, onChanged }) {
     setRefund('');
   }, 'تم رد المبلغ للموكل');
 
-  function voidInvoice(invoice) {
-    if (!window.confirm(`إلغاء الفاتورة ${invoice.invoice_number}؟ ستعود الساعات والمصروفات للفوترة.`)) return;
+  async function voidInvoice(invoice) {
+    if (!(await legalConfirm({ title: 'تأكيد', message: `إلغاء الفاتورة ${invoice.invoice_number}؟ ستعود الساعات والمصروفات للفوترة.`, confirmLabel: 'متابعة', danger: true }))) return;
     run(() => legalApi.voidCaseFeeInvoice(invoice.id), 'تم إلغاء الفاتورة');
   }
 

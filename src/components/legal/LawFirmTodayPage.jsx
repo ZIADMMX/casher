@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as legalApi from '../../api/legal.js';
+import LegalNextSteps from './LegalNextSteps.jsx';
 import SessionOutcomeModal, { sessionTime } from './SessionOutcomeModal.jsx';
 import LegalIcon from './LegalIcon.jsx';
 import LegalAmbient from './LegalAmbient.jsx';
@@ -271,6 +272,17 @@ export default function LawFirmTodayPage({ onNavigate }) {
         <Metric index={3} icon="cash" tone="success" label="محصّل النهارده" value={money(finance.fees_collected)}
           note={`${n(finance.movement_count)} حركات مالية`} onClick={() => onNavigate('reports')} />
       </section>
+
+      <LegalNextSteps
+        day={selectedDate}
+        isToday={selectedDate === localDate()}
+        overdueSessions={Number(stats.overdue_sessions) || 0}
+        deadlines={deadlines}
+        tasks={tasks}
+        casesCount={Number(cases.total_cases ?? cases.active_cases) || 0}
+        onNavigate={onNavigate}
+        onShowTasks={() => document.querySelector('.lt-tasks')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+      />
 
       {Number(stats.overdue_sessions) > 0 && (
         <button type="button" className="lt-overdue" onClick={() => onNavigate('cases')}>

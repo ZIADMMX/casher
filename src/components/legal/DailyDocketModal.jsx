@@ -56,7 +56,7 @@ export default function DailyDocketModal({ onClose }) {
       <div className="legal-modal-container" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '1000px' }}>
         <div className="legal-modal-header no-print">
           <h2><DocketIcon name="scale" /> رول جلسات المحاكم اليومي</h2>
-          <button type="button" className="modal-close-btn" onClick={onClose}>✕</button>
+          <button type="button" className="modal-close-btn" aria-label="إغلاق" onClick={onClose}>✕</button>
         </div>
 
         <div className="legal-modal-body docket-print-area">

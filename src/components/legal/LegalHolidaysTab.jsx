@@ -5,6 +5,7 @@ import {
   HOLIDAY_REASONS, dayMonth, formatTime12, holidayName, holidayState, holidaySummary, localTimeOf, parseHolidayName,
   shiftDate, toDateValue,
 } from '../../utils/legalSchedule.js';
+import { legalConfirm } from './legalFeedback.jsx';
 
 const SPANS = [['day', 'يوم واحد'], ['week', 'أسبوع'], ['custom', 'مدة مخصصة']];
 const STATE_BADGE = { upcoming: ['pending', 'قادمة'], current: ['missed', 'جارية الآن'], ended: ['muted', 'منتهية'] };
@@ -89,9 +90,9 @@ export default function LegalHolidaysTab({ holidays, resources, busy, runAction,
             `• ${item.customer_name} — ${item.service_name} مع ${item.resource_name} (${toDateValue(new Date(item.start_at))} ${formatTime12(localTimeOf(item.start_at))})`
           ));
           if (conflicts.length > 5) lines.push(`• و${conflicts.length - 5} جلسات أخرى`);
-          const proceed = window.confirm(
+          const proceed = await legalConfirm({ title: 'جلسات داخل الفترة', confirmLabel: 'احفظ برضه', message:
             `فيه ${conflicts.length} جلسة محجوزة داخل الفترة دي:\n${lines.join('\n')}\n\nالجلسات دي مش هتتلغي تلقائيًا، انقلها أو ألغها من جدول الجلسات.\nتحفظ وقت عدم التوفر برضه؟`,
-          );
+          });
           if (!proceed) return;
         }
       } catch (conflictError) {
@@ -107,7 +108,7 @@ export default function LegalHolidaysTab({ holidays, resources, busy, runAction,
   }
 
   async function remove(holiday) {
-    if (!window.confirm(`حذف «${holiday.name}»؟ المواعيد في الفترة دي هتبقى متاحة للحجز تاني.`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `حذف «${holiday.name}»؟ المواعيد في الفترة دي هتبقى متاحة للحجز تاني.`, confirmLabel: 'متابعة', danger: true }))) return;
     const done = await runAction(() => inventoryApi.removeAppointmentHoliday(holiday.id), 'تم حذف وقت عدم التوفر');
     if (done && form.id === holiday.id) setForm(blankForm());
   }

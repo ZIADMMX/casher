@@ -6,6 +6,7 @@ import LegalIcon from '../components/legal/LegalIcon.jsx';
 import LegalModalShell from '../components/legal/LegalModalShell.jsx';
 import { COURT_TYPES, CSV_HEADER, csvCell, tableToCourts, typeLabel } from '../components/legal/courtsData.js';
 import '../styles/courts.css';
+import { legalConfirm } from '../components/legal/legalFeedback.jsx';
 
 const STEPS = ['معلومات المحكمة', 'الموقع والتواصل', 'مراجعة البيانات'];
 
@@ -272,7 +273,7 @@ export default function CourtsPage({ onNavigate }) {
 
   async function toggleCourt(court) {
     const action = court.is_active ? 'تعطيل' : 'تفعيل';
-    if (court.is_active && !window.confirm(`هل تريد تعطيل "${court.name}"؟ ستظل المحكمة مرتبطة بملفاتها السابقة.`)) {
+    if (court.is_active && !(await legalConfirm({ title: 'تعطيل محكمة', message: `هل تريد تعطيل "${court.name}"؟ ستظل المحكمة مرتبطة بملفاتها السابقة.`, confirmLabel: 'تعطيل', danger: true }))) {
       return;
     }
     try {

@@ -29,6 +29,8 @@ import useIdleLogout from './hooks/useIdleLogout.js';
 import IdleLockScreen from './components/IdleLockScreen.jsx';
 import * as authApi from './api/auth.js';
 import LegalQuickSearch from './components/legal/LegalQuickSearch.jsx';
+import { releaseBrandForSector } from './lib/theme.js';
+import LegalFeedbackHost from './components/legal/legalFeedback.jsx';
 import * as notificationsApi from './api/notifications.js';
 import PageErrorBoundary from './components/system/PageErrorBoundary.jsx';
 
@@ -100,6 +102,7 @@ function AppContent() {
   // Lets sector-specific themes (styles/sector-gym.css) key off the active business profile.
   useEffect(() => {
     document.documentElement.dataset.sector = profileKey;
+    if (profileKey === 'law_firm') releaseBrandForSector();
     return () => { delete document.documentElement.dataset.sector; };
   }, [profileKey]);
 
@@ -456,6 +459,7 @@ function AppContent() {
     <PageErrorBoundary key={activePage} pageName={activePage}>
       <div className="app-layout">
         {profileKey === 'law_firm' && currentUser && <LegalQuickSearch onNavigate={navigateToPage} />}
+        {profileKey === 'law_firm' && currentUser && <LegalFeedbackHost onNavigate={navigateToPage} />}
         {locked && currentUser && (
           <IdleLockScreen
             username={currentUser.username}

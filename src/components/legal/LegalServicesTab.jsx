@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import * as inventoryApi from '../../api/inventory.js';
 import LegalIcon from './LegalIcon.jsx';
+import { legalConfirm } from './legalFeedback.jsx';
 
 const DURATION_PRESETS = [30, 45, 60, 90];
 
@@ -50,7 +51,7 @@ export default function LegalServicesTab({ services, busy, runAction, resourceTy
   }
 
   async function remove(service) {
-    if (!window.confirm(`حذف «${service.name}»؟ لو عليه حجوزات سيتم إيقافه بدل الحذف للحفاظ على السجل.`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `حذف «${service.name}»؟ لو عليه حجوزات سيتم إيقافه بدل الحذف للحفاظ على السجل.`, confirmLabel: 'متابعة', danger: true }))) return;
     let result;
     const done = await runAction(async () => {
       result = await inventoryApi.removeAppointmentService(service.id);

@@ -48,6 +48,13 @@ describe('law firm at scale', () => {
     expect(timed(() => casesRepo.getCasesSummaryStats()).ms).toBeLessThan(1500);
   });
 
+  test('the cases screen loads a whole firm at once and sorts it in the browser', () => {
+    const all = timed(() => casesRepo.getAllCases({ limit: 5000 }));
+    console.info('getAllCases(5000) ms:', all.ms);
+    expect(all.result).toHaveLength(CASES);
+    expect(all.ms).toBeLessThan(4000);
+  });
+
   test('the conflict check scans every client and opponent quickly', () => {
     const { result, ms } = timed(() => casesService.checkConflicts({ client_id: 1, opponent_name: 'موكل رقم 500' }));
     expect(result.map((row) => row.kind)).toContain('opponent_is_client');

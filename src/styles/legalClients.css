@@ -158,10 +158,12 @@
 .legal-kpi-note--ok { color: var(--color-success-text); }
 .legal-kpi-note--warn { color: var(--color-danger-text); }
 
-/* Filter chips */
+/* Filter chips: the one chip of the law-firm screens (reports periods, schedule filters and client filters share it). */
 .legal-filter-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-.legal-chip {
+.legal-chip,
+.lr-chips button,
+.legal-chips button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -178,9 +180,15 @@
   transition: background-color var(--duration-base) var(--ease), color var(--duration-base) var(--ease), transform var(--duration-base) var(--ease-spring), box-shadow var(--duration-base) var(--ease);
 }
 
-.legal-chip:hover { background: var(--color-surface-muted); transform: translateY(-1px); }
-.legal-chip:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; }
-.legal-chip.active { border-color: transparent; background: var(--legal-gradient); color: var(--color-on-primary); box-shadow: var(--legal-glow); }
+.legal-chip:hover,
+.lr-chips button:hover,
+.legal-chips button:hover { background: var(--color-surface-muted); transform: translateY(-1px); }
+.legal-chip:focus-visible,
+.lr-chips button:focus-visible,
+.legal-chips button:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; }
+.legal-chip.active,
+.lr-chips button.is-active,
+.legal-chips button.active { border-color: transparent; background: var(--legal-gradient); color: var(--color-on-primary); box-shadow: var(--legal-glow); }
 
 .legal-chip-count {
   padding: 0 var(--space-2);

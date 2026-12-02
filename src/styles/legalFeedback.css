@@ -1,0 +1,29 @@
+/* Toasts, confirm dialog, shortcut list and shortcut dock of the law-firm workspace. Tokens only (scope .legal-ds). */
+.lfb-toasts { position: fixed; inset-block-end: var(--space-4); inset-inline-start: var(--space-4); z-index: 1300; display: grid; gap: var(--space-2); direction: rtl; }
+.lfb-toast { display: flex; align-items: center; gap: var(--space-3); max-inline-size: 420px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-inverse); color: var(--color-on-inverse); font-size: var(--text-sm); box-shadow: var(--shadow-lg); }
+.lfb-toast.success { background: var(--color-success-text); color: var(--color-on-primary); }
+.lfb-toast.danger { background: var(--color-danger-text); color: var(--color-on-primary); }
+.lfb-toast button { margin-inline-start: auto; padding: var(--space-1) var(--space-3); border: 1px solid currentColor; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+
+.lfb-overlay { position: fixed; inset: 0; z-index: 1250; display: flex; align-items: center; justify-content: center; padding: var(--space-4); background: var(--color-overlay); backdrop-filter: blur(3px); }
+.lfb-dialog { inline-size: 100%; max-inline-size: 440px; padding: var(--space-5); border-radius: var(--radius-xl); background: var(--ds-peach-0); color: var(--color-text); box-shadow: var(--shadow-lg); text-align: start; }
+.lfb-dialog h2 { margin: 0 0 var(--space-2); font-size: 1.125rem; }
+.lfb-dialog p { margin: 0; color: var(--color-text-muted); line-height: 1.7; white-space: pre-line; }
+.lfb-actions { display: flex; justify-content: flex-start; gap: var(--space-3); margin-block-start: var(--space-5); }
+.lfb-actions button { padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.lfb-actions .primary { background: var(--color-primary); color: var(--color-on-primary); }
+.lfb-actions .danger { background: var(--color-danger); color: var(--color-on-primary); }
+.lfb-actions .ghost { background: var(--color-surface-muted); color: var(--color-text); }
+.lfb-actions button:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; }
+.lfb-keys { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.lfb-keys > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.lfb-keys dt, .lfb-keys dd { margin: 0; }
+.lfb-keys kbd { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-strong); background: var(--color-surface-muted); font-family: inherit; direction: ltr; unicode-bidi: isolate; }
+
+/* Clickable twins of the keyboard shortcuts: icons only until hovered, so the page stays calm. */
+.lfb-dock { position: fixed; inset-block-end: var(--space-4); inset-inline-end: var(--space-4); z-index: 900; display: flex; flex-direction: column; gap: var(--space-2); direction: rtl; }
+.lfb-dock button { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); block-size: 40px; inline-size: 40px; padding: 0 var(--space-2); overflow: hidden; border-radius: var(--radius-pill); border: 1px solid var(--color-border-strong); background: var(--ds-peach-0); color: var(--color-text); font: inherit; font-size: var(--text-sm); white-space: nowrap; cursor: pointer; box-shadow: var(--shadow-md); transition: inline-size var(--duration-base) var(--ease), background-color var(--duration-fast) var(--ease); }
+.lfb-dock button:hover, .lfb-dock button:focus-visible { inline-size: 150px; background: var(--color-surface-muted); }
+.lfb-dock button:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; }
+.lfb-dock kbd { flex: none; inline-size: 24px; block-size: 24px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--color-primary); color: var(--color-on-primary); font-family: inherit; font-size: var(--text-sm); font-weight: 700; }
+@media print { .lfb-dock { display: none; } }

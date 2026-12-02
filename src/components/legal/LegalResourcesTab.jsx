@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as inventoryApi from '../../api/inventory.js';
 import LegalIcon from './LegalIcon.jsx';
 import { DAY_NAMES, WEEK_ORDER, nameInitial, summarizeHours } from '../../utils/legalSchedule.js';
+import { legalConfirm } from './legalFeedback.jsx';
 
 // The three everyday kinds; older types (car, device, other) still show and stay editable.
 const KINDS = [
@@ -69,7 +70,7 @@ export default function LegalResourcesTab({ resources, busy, runAction, resource
   }
 
   async function remove(resource) {
-    if (!window.confirm(`حذف ${resource.name}؟ لو له جلسات مسجلة سيتم إيقافه بدل الحذف للحفاظ على السجل.`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `حذف ${resource.name}؟ لو له جلسات مسجلة سيتم إيقافه بدل الحذف للحفاظ على السجل.`, confirmLabel: 'متابعة', danger: true }))) return;
     let result;
     const done = await runAction(async () => {
       result = await inventoryApi.removeAppointmentResource(resource.id);

@@ -3,6 +3,7 @@ import * as legalApi from '../../api/legal.js';
 import LegalIcon from './LegalIcon.jsx';
 import LegalModalShell from './LegalModalShell.jsx';
 import '../../styles/legalClientDetails.css';
+import { legalConfirm } from './legalFeedback.jsx';
 
 const EMPTY_POWER = { number: '', issued_at: '', scope: '', expires_at: '', notes: '' };
 
@@ -170,7 +171,7 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
     const question = isArchived
       ? `استرجاع الموكل "${customer.name}" من الأرشيف؟`
       : `أرشفة الموكل "${customer.name}"؟ هيختفي من القائمة والإحصائيات، وتقدر تسترجعه من فلتر «الأرشيف».`;
-    if (!window.confirm(question)) return;
+    if (!(await legalConfirm({ title: isArchived ? 'استرجاع موكل' : 'أرشفة موكل', message: question, confirmLabel: 'متابعة', danger: !isArchived }))) return;
     setArchiving(true);
     setError('');
     try {
@@ -184,7 +185,7 @@ export default function LegalClientDetailsModal({ customer, onClose, onOpenCases
   }
 
   async function deletePower(power) {
-    if (!window.confirm(`هل تريد حذف التوكيل رقم "${power.number}"؟`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `هل تريد حذف التوكيل رقم "${power.number}"؟`, confirmLabel: 'متابعة', danger: true }))) return;
     setError('');
     try {
       await legalApi.deleteCustomerPowerOfAttorney(power.id);

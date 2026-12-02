@@ -6,6 +6,7 @@ import CaseProfitabilityCard from './CaseProfitabilityCard.jsx';
 import CaseBillingPanel from './CaseBillingPanel.jsx';
 import CaseTimeline, { pendingOutcomeSessions } from './CaseTimeline.jsx';
 import { LegalIcon, STATUS_LABELS, SESSION_STATUS_LABELS, TASK_STATUS_LABELS, TASK_PRIORITY_LABELS, LEGAL_DEADLINE_TYPES, FINANCIAL_TYPE_LABELS, csvCell, toLocalDateTimeInput, formatLocalDateTimeInput, EMPTY_TASK_FORM, weekendNote, deadlineDueAt, defaultTaskReminder, deadlineDefaultReminder } from './caseDetailsHelpers.jsx';
+import { legalToast, legalError, legalConfirm, useFormDraft, clearDraft } from './legalFeedback.jsx';
 
 export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onClose, onRefreshList, lawyers = [], courts = [], currentUser }) {
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -94,6 +95,11 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
     }
   }, [caseId]);
 
+  useFormDraft(`legal:draft:session:${caseId}`, sessionForm, setSessionForm, showAddSession && !editingSessionId);
+  useFormDraft(`legal:draft:fin:${caseId}`, finForm, setFinForm, showAddFin && !editingFinId);
+  useFormDraft(`legal:draft:time:${caseId}`, timeForm, setTimeForm, showAddTime && !editingTimeId);
+  useFormDraft(`legal:draft:task:${caseId}`, taskForm, setTaskForm, showAddTask && !editingTaskId);
+
   useEffect(() => {
     loadCaseDetails();
   }, [loadCaseDetails]);
@@ -101,7 +107,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
   // Handlers for adding sub-records
   async function handleAddSession(e) {
     e.preventDefault();
-    if (!sessionForm.session_date) return alert('يرجى تحديد تاريخ الجلسة');
+    if (!sessionForm.session_date) return legalToast('يرجى تحديد تاريخ الجلسة', 'warning');
     try {
       const payload = {
         ...sessionForm,
@@ -113,6 +119,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
       } else {
         await legalApi.createCourtSession({ ...payload, case_id: caseId });
       }
+      clearDraft(`legal:draft:session:${caseId}`);
       setShowAddSession(false);
       setEditingSessionId(null);
       setSessionForm({
@@ -128,7 +135,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
       await loadCaseDetails();
       if (onRefreshList) onRefreshList();
     } catch (err) {
-      alert(`خطأ أثناء ${editingSessionId ? 'تعديل' : 'حفظ'} الجلسة: ` + err.message);
+      legalError(`خطأ أثناء ${editingSessionId ? 'تعديل' : 'حفظ'} الجلسة: ` + err.message);
     }
   }
 
@@ -148,20 +155,20 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
   }
 
   async function handleDeleteSession(session) {
-    if (!window.confirm('هل تريد حذف سجل هذه الجلسة؟')) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: 'هل تريد حذف سجل هذه الجلسة؟', confirmLabel: 'متابعة', danger: true }))) return;
     try {
       await legalApi.deleteCourtSession(session.id);
       await loadCaseDetails();
       if (onRefreshList) onRefreshList();
     } catch (err) {
-      alert('تعذر حذف الجلسة: ' + err.message);
+      legalError('تعذر حذف الجلسة: ' + err.message);
     }
   }
 
   async function handleAddDoc(e) {
     e.preventDefault();
-    if (!docForm.title.trim()) return alert('يرجى إدخال اسم المستند');
-    if (!editingDocId && !docForm.source_path) return alert('يرجى اختيار ملف المستند');
+    if (!docForm.title.trim()) return legalToast('يرجى إدخال اسم المستند', 'warning');
+    if (!editingDocId && !docForm.source_path) return legalToast('يرجى اختيار ملف المستند', 'warning');
     try {
       if (editingDocId) {
         await legalApi.updateCaseDocument(editingDocId, docForm);
@@ -174,7 +181,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
       await loadCaseDetails();
       if (onRefreshList) onRefreshList();
     } catch (err) {
-      alert(`خطأ أثناء ${editingDocId ? 'تعديل' : 'إضافة'} المستند: ` + err.message);
+      legalError(`خطأ أثناء ${editingDocId ? 'تعديل' : 'إضافة'} المستند: ` + err.message);
     }
   }
 
@@ -225,7 +232,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
   }
 
   async function restoreDocumentVersion(document, version) {
-    if (!window.confirm(`استعادة النسخة ${version.version} كنسخة حالية جديدة؟`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `استعادة النسخة ${version.version} كنسخة حالية جديدة؟`, confirmLabel: 'متابعة', danger: true }))) return;
     try {
       setDocumentActionError('');
       await legalApi.restoreCaseDocumentVersion(document.id, version.version);
@@ -237,42 +244,43 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
   }
 
   async function handleDeleteDoc(doc) {
-    if (!window.confirm(`هل تريد حذف المستند "${doc.title}" من سجل القضية؟`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `هل تريد حذف المستند "${doc.title}" من سجل القضية؟`, confirmLabel: 'متابعة', danger: true }))) return;
     try {
       await legalApi.deleteCaseDocument(doc.id);
       await loadCaseDetails();
     } catch (err) {
-      alert('تعذر حذف المستند: ' + err.message);
+      legalError('تعذر حذف المستند: ' + err.message);
     }
   }
 
   async function handleAddFin(e) {
     e.preventDefault();
-    if (!finForm.amount || Number(finForm.amount) <= 0) return alert('يرجى إدخال مبلغ صحيح');
+    if (!finForm.amount || Number(finForm.amount) <= 0) return legalToast('يرجى إدخال مبلغ صحيح', 'warning');
     try {
       if (editingFinId) {
         await legalApi.updateCaseFinancial(editingFinId, finForm);
       } else {
         await legalApi.createCaseFinancial({ ...finForm, case_id: caseId });
       }
+      clearDraft(`legal:draft:fin:${caseId}`);
       setShowAddFin(false);
       setEditingFinId(null);
       setFinForm({ type: 'court_fee', amount: '', date: new Date().toISOString().slice(0, 10), description: '', paid_by_client: true, receipt_number: '' });
       await loadCaseDetails();
       if (onRefreshList) onRefreshList();
     } catch (err) {
-      alert(`خطأ أثناء ${editingFinId ? 'تعديل' : 'حفظ'} الحركة المالية: ` + err.message);
+      legalError(`خطأ أثناء ${editingFinId ? 'تعديل' : 'حفظ'} الحركة المالية: ` + err.message);
     }
   }
 
   async function handleDeleteFinancial(financial) {
-    if (!window.confirm('هل تريد حذف هذه الحركة المالية؟ سيتم تحديث إجمالي الأتعاب تلقائيًا إذا كانت دفعة أتعاب.')) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: 'هل تريد حذف هذه الحركة المالية؟ سيتم تحديث إجمالي الأتعاب تلقائيًا إذا كانت دفعة أتعاب.', confirmLabel: 'متابعة', danger: true }))) return;
     try {
       await legalApi.deleteCaseFinancial(financial.id);
       await loadCaseDetails();
       if (onRefreshList) onRefreshList();
     } catch (err) {
-      alert('تعذر حذف الحركة المالية: ' + err.message);
+      legalError('تعذر حذف الحركة المالية: ' + err.message);
     }
   }
 
@@ -312,37 +320,38 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
     try {
       await legalApi.printCaseFinancialReceipt(financialId);
     } catch (error) {
-      alert(`تعذرت طباعة الإيصال: ${error.message}`);
+      legalError(`تعذرت طباعة الإيصال: ${error.message}`);
     }
   }
 
   async function handleAddTime(e) {
     e.preventDefault();
-    if (!timeForm.activity_description) return alert('يرجى وصف النشاط المنجز');
-    if (!timeForm.lawyer_id) return alert('يرجى اختيار المحامي');
+    if (!timeForm.activity_description) return legalToast('يرجى وصف النشاط المنجز', 'warning');
+    if (!timeForm.lawyer_id) return legalToast('يرجى اختيار المحامي', 'warning');
     try {
       if (editingTimeId) {
         await legalApi.updateCaseTimeLog(editingTimeId, timeForm);
       } else {
         await legalApi.createCaseTimeLog({ ...timeForm, case_id: caseId });
       }
+      clearDraft(`legal:draft:time:${caseId}`);
       setShowAddTime(false);
       setEditingTimeId(null);
       setTimeForm((prev) => ({ ...prev, hours: '1', activity_description: '', date: new Date().toISOString().slice(0, 10), is_billed: false }));
       await loadCaseDetails();
       if (onRefreshList) onRefreshList();
     } catch (err) {
-      alert(`خطأ أثناء ${editingTimeId ? 'تعديل' : 'تسجيل'} ساعات العمل: ` + err.message);
+      legalError(`خطأ أثناء ${editingTimeId ? 'تعديل' : 'تسجيل'} ساعات العمل: ` + err.message);
     }
   }
 
   async function handleDeleteTimeLog(timeLog) {
-    if (!window.confirm('هل تريد حذف سجل ساعات العمل هذا؟')) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: 'هل تريد حذف سجل ساعات العمل هذا؟', confirmLabel: 'متابعة', danger: true }))) return;
     try {
       await legalApi.deleteCaseTimeLog(timeLog.id);
       await loadCaseDetails();
     } catch (err) {
-      alert('تعذر حذف سجل الوقت: ' + err.message);
+      legalError('تعذر حذف سجل الوقت: ' + err.message);
     }
   }
 
@@ -417,6 +426,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
       } else {
         await legalApi.createCaseTask(payload);
       }
+      clearDraft(`legal:draft:task:${caseId}`);
       setShowAddTask(false);
       setEditingTaskId(null);
       setTaskForm({
@@ -443,7 +453,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
   }
 
   async function handleDeleteTask(task) {
-    if (!window.confirm(`هل تريد حذف المهمة "${task.title}"؟`)) return;
+    if (!(await legalConfirm({ title: 'تأكيد', message: `هل تريد حذف المهمة "${task.title}"؟`, confirmLabel: 'متابعة', danger: true }))) return;
     try {
       await legalApi.deleteCaseTask(task.id);
       setTaskActionError('');
@@ -490,7 +500,7 @@ export default function CaseDetailsModal({ caseId, initialTab = 'timeline', onCl
               {caseCourtName} {caseData.circuit_name ? `(${caseData.circuit_name})` : ''} — الموكّل: <strong>{caseData.client_name}</strong>
             </div>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose}>✕</button>
+          <button type="button" className="modal-close-btn" aria-label="إغلاق" onClick={onClose}>✕</button>
         </div>
 
         {pendingOutcomeSessions(caseData).length > 0 && (

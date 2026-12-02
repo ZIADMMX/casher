@@ -4,6 +4,7 @@ import LegalIcon from './LegalIcon.jsx';
 import {
   DAY_NAMES, daySessions, formatLongDate, formatTime12, localTimeOf, sessionStats, shiftDate, toDateValue, weekDays,
 } from '../../utils/legalSchedule.js';
+import { legalConfirm } from './legalFeedback.jsx';
 
 const STATUS = {
   booked: ['pending', 'بانتظار التأكيد'],
@@ -100,8 +101,8 @@ export default function LegalScheduleTab({
     message,
   ).then((saved) => saved && setEditing(null));
 
-  function cancelSession(session) {
-    if (!window.confirm(`إلغاء جلسة ${session.customer_name}؟ ستبقى في السجل كجلسة ملغاة.`)) return;
+  async function cancelSession(session) {
+    if (!(await legalConfirm({ title: 'تأكيد', message: `إلغاء جلسة ${session.customer_name}؟ ستبقى في السجل كجلسة ملغاة.`, confirmLabel: 'متابعة', danger: true }))) return;
     setStatus(session, 'cancelled', 'تم إلغاء الجلسة');
   }
 

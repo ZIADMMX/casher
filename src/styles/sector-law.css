@@ -3,28 +3,47 @@
    Activated by <html data-sector="law_firm"> (set in App.jsx), like sector-gym.css,
    so it re-tokens the existing legal screens without touching their markup.
    Light mode only; dark mode keeps its own palette.
+
+   Identity decision: peach/terracotta belongs to the law-firm sector (and the screens that
+   share its .legal-ds scope). Fox's own brand stays on every other sector.
+   The raw values live only in the palette block below; every rule after it reads tokens.
+   No !important: lib/theme.js skips applyBrandColor while this sector owns the color.
    ========================================================================== */
 
 html[data-sector="law_firm"] {
+  /* Palette (the only place raw values appear) */
   --law-offwhite: #FAF7F2;
   --law-peach-1: #FFDCC7;
   --law-peach-2: #FFB992;
   --law-peach-3: #FFA173;
-  --law-peach-gradient: linear-gradient(135deg, var(--law-peach-1) 0%, var(--law-peach-2) 58%, var(--law-peach-3) 100%);
-  --law-glass: rgba(255, 255, 255, 0.62);
-  --law-glass-border: rgba(255, 255, 255, 0.88);
-  --law-glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 18px 40px -20px rgba(214, 120, 80, 0.32);
+  --law-terracotta: #C2512B;
+  --law-terracotta-strong: #9C3E1D;
+  --law-terracotta-rgb: 194, 81, 43;
+  --law-cocoa: #3A1F12;
+  --law-p-ink: #2B211C;
+  --law-p-muted: #6B5A50;
+  --law-p-faint: #7A6A60;
+  --law-hero-muted: #5B4A40;
+  --law-white: #FFFFFF;
+  --law-line-strong: #FFD2B8;
+  --law-glow-rgb: 214 100 50;       /* space-separated: used as rgb(var(--law-glow-rgb) / a) */
 
-  /* !important: applyBrandColor() writes the store color inline on <html>. */
-  --color-primary: #C2512B !important;
-  --color-on-primary: #FFFFFF !important;
-  --primary-color: #C2512B !important;
-  --primary-secondary: #FFA173 !important;
-  --primary-hover: #9C3E1D !important;
-  --primary-gradient: var(--law-peach-gradient) !important;
-  --primary-rgb: 194, 81, 43 !important;
-  --primary-light: #FFF1E8 !important;
-  --primary-shadow: rgba(194, 81, 43, 0.28) !important;
+  --law-peach-gradient: linear-gradient(135deg, var(--law-peach-1) 0%, var(--law-peach-2) 58%, var(--law-peach-3) 100%);
+  --law-glass: rgb(255 255 255 / 0.62);
+  --law-glass-border: rgb(255 255 255 / 0.88);
+  --law-glass-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 18px 40px -20px rgb(214 120 80 / 0.32);
+  --law-blur: blur(22px) saturate(1.4);
+
+  /* Fox tokens re-pointed at the sector palette */
+  --color-primary: var(--law-terracotta);
+  --color-on-primary: var(--law-white);
+  --primary-color: var(--law-terracotta);
+  --primary-secondary: var(--law-peach-3);
+  --primary-hover: var(--law-terracotta-strong);
+  --primary-gradient: var(--law-peach-gradient);
+  --primary-rgb: var(--law-terracotta-rgb);
+  --primary-light: #FFF1E8;
+  --primary-shadow: rgba(var(--law-terracotta-rgb), 0.28);
 }
 
 html[data-sector="law_firm"]:not([data-theme="dark"]) {
@@ -35,9 +54,9 @@ html[data-sector="law_firm"]:not([data-theme="dark"]) {
 /* The app canvas: off-white with soft peach light, fixed so cards float over it. */
 html[data-sector="law_firm"]:not([data-theme="dark"]) :is(.app-layout, .main-content) {
   background:
-    radial-gradient(520px 420px at 8% 4%, rgba(255, 196, 160, 0.55), transparent 70%),
-    radial-gradient(640px 520px at 96% 30%, rgba(255, 214, 190, 0.6), transparent 70%),
-    radial-gradient(560px 460px at 40% 108%, rgba(255, 176, 138, 0.42), transparent 70%),
+    radial-gradient(520px 420px at 8% 4%, rgb(255 196 160 / 0.55), transparent 70%),
+    radial-gradient(640px 520px at 96% 30%, rgb(255 214 190 / 0.6), transparent 70%),
+    radial-gradient(560px 460px at 40% 108%, rgb(255 176 138 / 0.42), transparent 70%),
     var(--law-offwhite);
   background-attachment: fixed;
 }
@@ -47,29 +66,29 @@ html[data-sector="law_firm"]:not([data-theme="dark"]) :is(
   .legal-ds, .legal-cases-page, .cases-page-container, .appointments-page, .lt-page, .lr-page, .courts-page
 ) {
   --color-bg:            transparent;
-  --color-surface:       rgba(255, 255, 255, 0.62);
-  --color-surface-muted: rgba(255, 233, 219, 0.7);
-  --color-border:        rgba(255, 255, 255, 0.9);
-  --color-border-strong: #FFD2B8;
-  --color-text:          #2B211C;
-  --color-text-muted:    #6B5A50;
-  --color-focus-ring:    #C2512B;
+  --color-surface:       var(--law-glass);
+  --color-surface-muted: rgb(255 233 219 / 0.7);
+  --color-border:        var(--law-glass-border);
+  --color-border-strong: var(--law-line-strong);
+  --color-text:          var(--law-p-ink);
+  --color-text-muted:    var(--law-p-muted);
+  --color-focus-ring:    var(--law-terracotta);
   --color-overlay:       rgb(66 32 10 / 0.35);
 
-  --law-ink: #2B211C;
-  --law-muted: #6B5A50;
-  --law-faint: #7A6A60;
-  --law-line: rgba(255, 210, 184, 0.7);
-  --law-soft: rgba(255, 244, 237, 0.7);
-  --law-soft-strong: rgba(255, 233, 219, 0.8);
-  --law-primary: #C2512B;
-  --law-primary-strong: #9C3E1D;
+  --law-ink: var(--law-p-ink);
+  --law-muted: var(--law-p-muted);
+  --law-faint: var(--law-p-faint);
+  --law-line: rgb(255 210 184 / 0.7);
+  --law-soft: rgb(255 244 237 / 0.7);
+  --law-soft-strong: rgb(255 233 219 / 0.8);
+  --law-primary: var(--law-terracotta);
+  --law-primary-strong: var(--law-terracotta-strong);
   --law-primary-soft: #FFE9DB;
-  --law-primary-line: #FFB992;
-  --law-surface: rgba(255, 255, 255, 0.62);
-  --law-navy: #3A1F12;
+  --law-primary-line: var(--law-peach-2);
+  --law-surface: var(--law-glass);
+  --law-navy: var(--law-cocoa);
 
-  --legal-card-shadow: 0 18px 40px -22px rgba(214, 120, 80, 0.38);
+  --legal-card-shadow: 0 18px 40px -22px rgb(214 120 80 / 0.38);
 }
 
 /* Glass cards. */
@@ -82,62 +101,73 @@ html[data-sector="law_firm"]:not([data-theme="dark"]) :is(
   background: var(--law-glass);
   border-color: var(--law-glass-border);
   box-shadow: var(--law-glass-shadow);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: var(--law-blur);
+  backdrop-filter: var(--law-blur);
 }
 
 /* Dialogs sit over a blurred veil, so they stay almost opaque to keep text readable. */
 html[data-sector="law_firm"]:not([data-theme="dark"]) :is(.legal-modal-container, .legal-sheet) {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgb(255 255 255 / 0.94);
   border: 1px solid var(--law-glass-border);
-  box-shadow: 0 30px 70px -24px rgba(214, 100, 50, 0.45);
+  box-shadow: 0 30px 70px -24px rgb(var(--law-glow-rgb) / 0.45);
 }
 
 /* The header was a dark navy block: it becomes a peach glass band with dark text. */
 html[data-sector="law_firm"]:not([data-theme="dark"]) .legal-hero {
-  --hero-bg: linear-gradient(135deg, rgba(255, 220, 199, 0.85), rgba(255, 185, 146, 0.75));
-  --hero-text: #2B211C;
-  --hero-muted: #5B4A40;
-  --hero-tab: #3A1F12;
-  --hero-line: rgba(58, 31, 18, 0.22);
-  --hero-hover: rgba(255, 255, 255, 0.45);
-  --hero-primary: #C2512B;
-  --hero-primary-hover: #9C3E1D;
-  box-shadow: 0 18px 40px -22px rgba(214, 100, 50, 0.5);
+  --hero-bg: linear-gradient(135deg, rgb(255 220 199 / 0.85), rgb(255 185 146 / 0.75));
+  --hero-text: var(--law-p-ink);
+  --hero-muted: var(--law-hero-muted);
+  --hero-tab: var(--law-cocoa);
+  --hero-line: rgb(58 31 18 / 0.22);
+  --hero-hover: rgb(255 255 255 / 0.45);
+  --hero-primary: var(--law-terracotta);
+  --hero-primary-hover: var(--law-terracotta-strong);
+  box-shadow: 0 18px 40px -22px rgb(var(--law-glow-rgb) / 0.5);
   border: 1px solid var(--law-glass-border);
 }
 
 /* The appointments screen was a dark glass theme: bring it to the light one. */
 html[data-sector="law_firm"]:not([data-theme="dark"]) .appointments-page {
-  color: #2B211C;
+  color: var(--law-p-ink);
   background-color: transparent;
 }
 
 /* Primary actions and the active tab use the peach gradient with dark text (AA contrast). */
 html[data-sector="law_firm"]:not([data-theme="dark"]) :is(.btn-primary-legal, .legal-hero-btn--primary, .courts-btn--primary) {
   background: var(--law-peach-gradient);
-  color: #3A1F12;
-  box-shadow: 0 12px 24px -12px rgba(214, 100, 50, 0.7);
+  color: var(--law-cocoa);
+  box-shadow: 0 12px 24px -12px rgb(var(--law-glow-rgb) / 0.7);
 }
 
 html[data-sector="law_firm"]:not([data-theme="dark"]) .modal-tab-btn.active {
-  color: #9C3E1D;
-  border-bottom-color: #FFA173;
+  color: var(--law-terracotta-strong);
+  border-bottom-color: var(--law-peach-3);
 }
 
 html[data-sector="law_firm"]:not([data-theme="dark"]) .legal-modal-overlay {
-  background: rgba(250, 247, 242, 0.55);
+  background: rgb(250 247 242 / 0.55);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
 
+/* Reduced transparency: the same cards, solid. One variable swap instead of a second selector list. */
 @media (prefers-reduced-transparency: reduce) {
-  html[data-sector="law_firm"]:not([data-theme="dark"]) :is(
-    .lt-hero, .lt-panel, .lt-metric, .lr-card, .lr-panel, .legal-card, .legal-kpi, .legal-side-card,
-    .legal-cases-panel, .lcd-card, .courts-card, .appointment-card, .so-card
-  ) {
-    background: #FFFFFF;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  html[data-sector="law_firm"]:not([data-theme="dark"]) {
+    --law-glass: var(--law-white);
+    --law-blur: none;
+  }
+}
+
+/* Reduced motion for every law-firm screen: entrances, pulses and shimmer stop, state changes stay instant.
+   !important is the accepted idiom here: it must beat per-component animation rules of any specificity. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-sector="law_firm"] *,
+  html[data-sector="law_firm"] *::before,
+  html[data-sector="law_firm"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,0 +1,30 @@
+/* Law-firm sector: small screens, keyboard focus, RTL numerals, A4 paper. Loaded app-wide by legalFeedback.jsx. */
+
+/* ---- Small screens and tablets ------------------------------------------ */
+@media (max-width: 1024px) {
+  :is(.legal-cases-page, .cases-page-container, .lt-page, .courts-page, .legal-sheet, .case-form-modal, .legal-modal-container, .lr-page)
+    :is(button, select, input:not([type='checkbox'], [type='radio']), .btn-icon-action) { min-block-size: 40px; }
+  :is(.legal-modal-container, .legal-sheet, .case-form-modal) { max-inline-size: calc(100vw - 16px); max-block-size: calc(100dvh - 16px); overflow: auto; }
+  :is(.legal-cases-table-wrap, .lr-table-wrap, .court-table-wrap) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* ---- Keyboard focus: fills gaps only (zero specificity, existing rules win) --- */
+:where(.legal-cases-page, .cases-page-container, .lt-page, .courts-page, .legal-sheet, .case-form-modal, .legal-modal-container, .lr-page)
+  :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-focus-ring, #1d4ed8);
+  outline-offset: 2px;
+}
+
+/* ---- RTL: keep numbers, dates and codes in one piece inside Arabic text ---- */
+:where(.legal-cases-page, .cases-page-container, .lt-page, .courts-page, .legal-sheet, .lr-page, .legal-modal-container)
+  :is(td, th, dd, time, .legal-cases-fees) { unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+
+/* ---- Paper: A4 for everything printed from the law-firm pages ------------- */
+/* print.css sets an 80mm receipt @page globally; a named page escapes it (same trick as the reports page). */
+@page legal-a4 { size: A4; margin: 14mm 12mm; }
+@media print {
+  html:has(.docket-print-area), body:has(.docket-print-area) { page: legal-a4; }
+  .docket-print-area { font-size: 12px; color: #000; }
+  .docket-print-area table { inline-size: 100%; border-collapse: collapse; }
+  .docket-print-area tr { break-inside: avoid; }
+}

@@ -644,7 +644,6 @@
 
 .legal-day-nav button,
 .legal-week-strip button,
-.legal-chips button,
 .legal-segmented button,
 .legal-kind-picker button,
 .legal-session-actions button {
@@ -875,20 +874,6 @@
 .legal-stats .pending strong { color: var(--law-warning); }
 
 .legal-chips { display: flex; flex-wrap: wrap; gap: 10px; }
-
-.legal-chips button {
-  min-height: 44px;
-  padding: 0 22px;
-  border: 1px solid var(--law-line);
-  border-radius: 999px;
-  color: var(--law-ink);
-  background: var(--law-surface);
-  font-size: 14.5px;
-  font-weight: 700;
-}
-
-.legal-chips button:hover { border-color: var(--law-primary-line); }
-.legal-chips button.active { border-color: var(--law-navy); color: var(--law-on-dark); background: var(--law-navy); }
 
 .legal-session-list { display: flex; flex-direction: column; gap: 14px; }
 

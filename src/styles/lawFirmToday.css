@@ -686,3 +686,21 @@
   .lt-ambient, .lt-hero-actions, .lt-tools, .lt-more, .lt-session-btn { display: none !important; }
   .lt-page { background: none; }
 }
+
+/* "Your next step" card: urgent items first, one button each, progress over today's follow-ups. Tokens only. */
+.lns { margin-block: var(--space-4); padding: var(--space-4); border-radius: var(--radius-xl); background: var(--color-surface); border: 1px solid var(--color-border-strong); }
+.lns-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-3); }
+.lns-head h2 { margin: 0; font-size: 1.125rem; }
+.lns-progress { display: flex; align-items: center; gap: var(--space-3); }
+.lns-progress > span { display: block; inline-size: 120px; block-size: 8px; border-radius: var(--radius-sm); background: var(--color-surface-muted); overflow: hidden; }
+.lns-progress > span > span { display: block; block-size: 100%; background: var(--color-success); transition: inline-size var(--duration-slow) var(--ease); }
+.lns-progress small { font-size: var(--text-xs); color: var(--color-text-muted); }
+.lns ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.lns li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border-inline-start: 4px solid var(--color-primary); background: var(--color-primary-soft); }
+.lns li.lns-danger { border-color: var(--color-danger); background: var(--color-danger-soft); }
+.lns li.lns-info { border-color: var(--color-info); background: var(--color-info-soft); }
+.lns li strong, .lns li small { display: block; }
+.lns li small { color: var(--color-text-muted); margin-block-start: var(--space-1); }
+.lns li button { flex: none; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); border: 0; background: var(--color-primary); color: var(--color-on-primary); font: inherit; cursor: pointer; }
+.lns li button:focus-visible { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; }
+.lns-clear { display: flex; flex-direction: column; gap: var(--space-1); color: var(--color-success-text); }

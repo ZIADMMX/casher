@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import '../styles/cases.css';
 import CaseDetailsModal from '../components/legal/CaseDetailsModal.jsx';
 import DailyDocketModal from '../components/legal/DailyDocketModal.jsx';
@@ -12,6 +12,7 @@ import * as legalApi from '../api/legal.js';
 import {
   CASE_STATUSES, CASE_TYPES, CLIENT_ROLE_LABELS, feeProgress, formatMoney, nextSessionInfo,
 } from '../utils/legalCases.js';
+import { legalConfirm, legalError, legalToast } from '../components/legal/legalFeedback.jsx';
 
 const ICON_PATHS = {
   scale: <><path d="M12 3v18M5 7h14M5 7l-3 6h6L5 7Zm14 0-3 6h6l-3-6ZM8 21h8" /></>,
@@ -50,6 +51,24 @@ function LegalIcon({ name, size = 20 }) {
     </svg>
   );
 }
+
+const PAGE_SIZE = 25;
+const DRAFT_KEY = 'legal:caseDraft';
+const PREFS_KEY = 'legal:casesTablePrefs';
+const OPTIONAL_COLUMNS = [['court', 'المحكمة والدائرة'], ['parties', 'الأطراف'], ['lawyer', 'المحامي المسؤول'], ['next', 'الجلسة القادمة'], ['fees', 'الأتعاب']];
+const SORT_KEYS = {
+  case_number: (c) => c.case_number || '',
+  court: (c) => c.court_name || '',
+  client: (c) => c.client_name || '',
+  lawyer: (c) => c.assigned_lawyer_name || '',
+  status: (c) => c.status || '',
+};
+
+function readPrefs() {
+  try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch { return {}; }
+}
+
+const csvCell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
 function getEmptyCaseForm(currentUserId = '') {
   return {
@@ -95,8 +114,11 @@ export default function CasesPage({
   // Filters
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState(() => readPrefs().status || 'all');
+  const [typeFilter, setTypeFilter] = useState(() => readPrefs().type || 'all');
+  const [hiddenCols, setHiddenCols] = useState(() => readPrefs().hidden || []);
+  const [sort, setSort] = useState(() => readPrefs().sort || { key: 'case_number', dir: 'asc' });
+  const [page, setPage] = useState(1);
 
   // Modals
   const [selectedCaseId, setSelectedCaseId] = useState(null);
@@ -119,6 +141,7 @@ export default function CasesPage({
           search,
           status: statusFilter,
           case_type: typeFilter,
+          limit: 5000, // the server default is 100, which silently hid older files; sorting and paging happen here
         });
         if (requestId !== casesRequestId.current) return;
         setCases(data || []);
@@ -166,6 +189,19 @@ export default function CasesPage({
   }, [loadData]);
 
   useEffect(() => {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ status: statusFilter, type: typeFilter, hidden: hiddenCols, sort }));
+  }, [statusFilter, typeFilter, hiddenCols, sort]);
+
+  useEffect(() => { setPage(1); }, [search, statusFilter, typeFilter, sort]);
+
+  // A lawyer who types a case and gets interrupted keeps it: the new-case form is saved while open and cleared once saved.
+  useEffect(() => {
+    if (!showCreateModal || editingCaseId) return undefined;
+    const timer = window.setTimeout(() => localStorage.setItem(DRAFT_KEY, JSON.stringify(createForm)), 400);
+    return () => window.clearTimeout(timer);
+  }, [showCreateModal, editingCaseId, createForm]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 350);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -173,8 +209,9 @@ export default function CasesPage({
   useEffect(() => {
     if (!initialCaseId && !openCreateOnMount) return;
     if (initialCaseId) setSelectedCaseId(initialCaseId);
-    if (openCreateOnMount) setShowCreateModal(true);
+    if (openCreateOnMount) openCreate();
     onInitialActionHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCaseId, onInitialActionHandled, openCreateOnMount]);
 
   // Handle Create Case
@@ -214,11 +251,12 @@ export default function CasesPage({
       } catch (err) {
         // The office is on both sides of a dispute: a lawyer must say yes knowingly before the file opens.
         const clash = String(err.message || '').match(/تضارب مصالح:.*/);
-        if (!clash || !window.confirm(`${clash[0]}
+        if (!clash || !(await legalConfirm({ title: 'تضارب مصالح', message: `${clash[0]}
 
-هل تريد المتابعة رغم التضارب؟`)) throw err;
+هل تريد المتابعة رغم التضارب؟`, confirmLabel: 'متابعة رغم التضارب', danger: true }))) throw err;
         await save({ ...payload, conflict_acknowledged: true });
       }
+      if (!editingCaseId) localStorage.removeItem(DRAFT_KEY);
       closeCaseForm();
       setCreateForm(getEmptyCaseForm(currentUser?.id));
       await loadData();
@@ -248,7 +286,7 @@ export default function CasesPage({
       });
       setShowCreateModal(true);
     } catch (err) {
-      alert('تعذر فتح بيانات القضية للتعديل: ' + err.message);
+      legalError('تعذر فتح بيانات القضية للتعديل: ' + err.message);
     }
   }
 
@@ -263,12 +301,51 @@ export default function CasesPage({
     setTypeFilter('all');
   }
 
-  const openCreate = () => {
+  function openCreate() {
     setEditingCaseId(null);
     setCaseFormError('');
-    setCreateForm(getEmptyCaseForm(currentUser?.id));
+    let draft = null;
+    try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY)); } catch { /* corrupt draft: start empty */ }
+    setCreateForm(draft ? { ...getEmptyCaseForm(currentUser?.id), ...draft } : getEmptyCaseForm(currentUser?.id));
+    if (draft) {
+      legalToast('تم استرجاع مسودة قضية لم تُحفظ', 'info', {
+        action: { label: 'تجاهل المسودة', run: () => { localStorage.removeItem(DRAFT_KEY); setCreateForm(getEmptyCaseForm(currentUser?.id)); } },
+      });
+    }
     setShowCreateModal(true);
-  };
+  }
+  const sortedCases = useMemo(() => {
+    const pick = SORT_KEYS[sort.key] || SORT_KEYS.case_number;
+    const sign = sort.dir === 'desc' ? -1 : 1;
+    return [...cases].sort((a, b) => sign * String(pick(a)).localeCompare(String(pick(b)), 'ar', { numeric: true }));
+  }, [cases, sort]);
+  const pageCount = Math.max(1, Math.ceil(sortedCases.length / PAGE_SIZE));
+  const pageCases = sortedCases.slice((Math.min(page, pageCount) - 1) * PAGE_SIZE, Math.min(page, pageCount) * PAGE_SIZE);
+  const showCol = (key) => !hiddenCols.includes(key);
+  const colCount = 3 + OPTIONAL_COLUMNS.filter(([key]) => showCol(key)).length;
+
+  function toggleSort(key) {
+    setSort((current) => (current.key === key ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
+  }
+  const sortMark = (key) => (sort.key === key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : '');
+  const ariaSort = (key) => (sort.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+
+  function exportCsv() {
+    const header = ['رقم القضية', 'النوع', 'المحكمة', 'الدائرة', 'الموكّل', 'الخصم', 'المحامي', 'الحالة', 'إجمالي الأتعاب', 'المسدد'];
+    const lines = sortedCases.map((c) => [
+      c.case_number, CASE_TYPES.find((t) => t.key === c.case_type)?.label || c.case_type, c.court_name, c.circuit_name,
+      c.client_name, c.opponent_name, c.assigned_lawyer_name, CASE_STATUSES.find(([key]) => key === c.status)?.[1] || c.status,
+      c.contract_amount, c.paid_amount,
+    ].map(csvCell).join(','));
+    const blob = new Blob(['\uFEFF' + [header.map(csvCell).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `cases-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    legalToast(`تم تصدير ${sortedCases.length} قضية`, 'success');
+  }
+
   const openCase = (id, tab) => {
     setSelectedCaseTab(tab || 'timeline');
     setSelectedCaseId(id);
@@ -342,6 +419,17 @@ export default function CasesPage({
                 aria-label="البحث في ملفات القضايا"
               />
             </label>
+            <details className="legal-cases-cols">
+              <summary>الأعمدة</summary>
+              <div>
+                {OPTIONAL_COLUMNS.map(([key, label]) => (
+                  <label key={key}>
+                    <input type="checkbox" checked={showCol(key)} onChange={() => setHiddenCols((cols) => (cols.includes(key) ? cols.filter((k) => k !== key) : [...cols, key]))} /> {label}
+                  </label>
+                ))}
+              </div>
+            </details>
+            <button type="button" className="legal-cases-export" onClick={exportCsv} disabled={!sortedCases.length}>تصدير CSV</button>
             <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="نوع القضية">
               {CASE_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
             </select>
@@ -373,27 +461,26 @@ export default function CasesPage({
           <table className="legal-cases-table">
             <thead>
               <tr>
-                <th>القضية</th>
-                <th>المحكمة والدائرة</th>
-                <th>الأطراف</th>
-                <th>المحامي المسؤول</th>
-                <th>الجلسة القادمة</th>
-                <th>الأتعاب</th>
-                <th>الحالة</th>
+                <th aria-sort={ariaSort('case_number')}><button type="button" className="legal-cases-sort" onClick={() => toggleSort('case_number')}>القضية{sortMark('case_number')}</button></th>
+                {showCol('court') && <th aria-sort={ariaSort('court')}><button type="button" className="legal-cases-sort" onClick={() => toggleSort('court')}>المحكمة والدائرة{sortMark('court')}</button></th>}
+                {showCol('parties') && <th aria-sort={ariaSort('client')}><button type="button" className="legal-cases-sort" onClick={() => toggleSort('client')}>الأطراف{sortMark('client')}</button></th>}
+                {showCol('lawyer') && <th aria-sort={ariaSort('lawyer')}><button type="button" className="legal-cases-sort" onClick={() => toggleSort('lawyer')}>المحامي المسؤول{sortMark('lawyer')}</button></th>}
+                {showCol('next') && <th>الجلسة القادمة</th>}
+                {showCol('fees') && <th>الأتعاب</th>}
+                <th aria-sort={ariaSort('status')}><button type="button" className="legal-cases-sort" onClick={() => toggleSort('status')}>الحالة{sortMark('status')}</button></th>
                 <th><span className="legal-cases-sr">الإجراءات</span></th>
               </tr>
             </thead>
             <tbody>
               {loading && !cases.length ? (
-                <tr>
-                  <td colSpan="8" className="cases-loading-cell">
-                    <span className="cases-loading-spinner" />
-                    <span>جارٍ تحميل ملفات القضايا...</span>
-                  </td>
-                </tr>
+                Array.from({ length: 6 }, (_, i) => (
+                  <tr key={i} className="legal-cases-skeleton" aria-hidden="true">
+                    <td colSpan={colCount}><span /></td>
+                  </tr>
+                ))
               ) : cases.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="cases-empty-cell">
+                  <td colSpan={colCount} className="cases-empty-cell">
                     <span className="cases-empty-icon"><LegalIcon name="empty" size={30} /></span>
                     <strong>{activeFiltersCount ? 'لا توجد ملفات مطابقة' : 'ابدأ أول ملف قضية في مكتبك'}</strong>
                     <p>{activeFiltersCount ? 'جرّب تغيير كلمات البحث أو إزالة بعض الفلاتر.' : 'سجّل بيانات القضية والمحكمة والموكّل لتبدأ متابعة الجلسات والمستندات.'}</p>
@@ -405,7 +492,7 @@ export default function CasesPage({
                   </td>
                 </tr>
               ) : (
-                cases.map((c) => {
+                pageCases.map((c) => {
                   const fee = feeProgress(c);
                   const next = nextSessionInfo(c);
                   const statusLabel = CASE_STATUSES.find(([key]) => key === c.status)?.[1] || c.status;
@@ -415,23 +502,32 @@ export default function CasesPage({
                         <strong className="legal-cases-number">{c.case_number}{c.is_confidential ? <span className="legal-confidential-badge" title="قضية سرية: تظهر للمحامي المسؤول ولمن يملك صلاحية عرض كل القضايا فقط">🔒 سرية</span> : null}</strong>
                         <span className="legal-cases-sub">{CASE_TYPES.find((t) => t.key === c.case_type)?.label || c.case_type}</span>
                       </td>
+                      {showCol('court') && (
                       <td>
                         <span className="legal-cases-strong">{courts.find((court) => String(court.id) === String(c.court_id))?.name || c.court_name}</span>
                         {c.circuit_name && <span className="legal-cases-sub">{c.circuit_name}</span>}
                       </td>
+                      )}
+                      {showCol('parties') && (
                       <td>
                         <span className="legal-cases-party client">
                           {c.client_name || 'غير محدد'} <small>({CLIENT_ROLE_LABELS[c.client_role] || c.client_role})</small>
                         </span>
                         <span className="legal-cases-party opponent">ضد {c.opponent_name}</span>
                       </td>
+                      )}
+                      {showCol('lawyer') && (
                       <td><span className="legal-cases-strong">{c.assigned_lawyer_name || 'غير معيّن'}</span></td>
+                      )}
+                      {showCol('next') && (
                       <td>
                         {next.label
                           ? <span className="legal-cases-date">{next.label}</span>
                           : <span className="legal-cases-date none">—</span>}
                         <span className="legal-cases-sub">{next.note}</span>
                       </td>
+                      )}
+                      {showCol('fees') && (
                       <td className="legal-cases-fees">
                         {fee.total > 0 ? (
                           <>
@@ -454,6 +550,7 @@ export default function CasesPage({
                           </>
                         )}
                       </td>
+                      )}
                       <td>
                         <span className={`legal-cases-status ${c.status}`}>{statusLabel}</span>
                         {(c.status === 'judged' || c.verdict_date) && (
@@ -488,6 +585,13 @@ export default function CasesPage({
             </tbody>
           </table>
         </div>
+        {pageCount > 1 && (
+          <nav className="legal-cases-pager" aria-label="صفحات القضايا">
+            <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>السابق</button>
+            <span>صفحة {Math.min(page, pageCount)} من {pageCount} · {sortedCases.length} قضية</span>
+            <button type="button" onClick={() => setPage((p) => Math.min(pageCount, p + 1))} disabled={page >= pageCount}>التالي</button>
+          </nav>
+        )}
       </section>
 
       {showCreateModal && (

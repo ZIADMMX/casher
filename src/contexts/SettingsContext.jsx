@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useUser } from './UserContext.jsx';
 import * as settingsApi from '../api/settings.js';
-import { applyBrandColor } from '../lib/theme.js';
+import { applyBrandColor, releaseBrandForSector } from '../lib/theme.js';
 
 const defaultSettings = {
   store_name: '',
@@ -112,6 +112,7 @@ export function SettingsProvider({ children }) {
     const hover = adjustBrightness(primary, -12);
     const light = adjustBrightness(primary, 88);
     const root = document.documentElement;
+    if (root.dataset.sector === 'law_firm') { releaseBrandForSector(root); return; }
 
     root.style.setProperty('--primary-color', primary);
     root.style.setProperty('--primary-secondary', secondary);

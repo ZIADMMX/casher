@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import * as legalApi from '../../api/legal.js';
 import LegalIcon from './LegalIcon.jsx';
 import { BILLING_TYPES, CASE_STATUSES, CASE_TYPES, CLIENT_ROLE_LABELS, feeProgress, formatMoney } from '../../utils/legalCases.js';
 
@@ -12,6 +13,19 @@ export default function CaseFormModal({
   const fee = feeProgress(form);
   const billingHint = BILLING_TYPES.find(([key]) => key === form.billing_type)?.[2];
   const manualCourt = !form.court_id;
+
+  // The office's own conflict check runs as soon as client and opponent are known, so the lawyer learns before filling the rest.
+  const [conflicts, setConflicts] = useState([]);
+  useEffect(() => {
+    if (!form.client_id || !String(form.opponent_name || '').trim() || !legalApi.checkCaseConflicts.isAvailable()) { setConflicts([]); return undefined; }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      legalApi.checkCaseConflicts({ client_id: form.client_id, opponent_name: form.opponent_name })
+        .then((rows) => { if (!cancelled) setConflicts(Array.isArray(rows) ? rows : []); })
+        .catch(() => { if (!cancelled) setConflicts([]); });
+    }, 500);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [form.client_id, form.opponent_name]);
 
   useEffect(() => {
     const onKey = (event) => event.key === 'Escape' && onClose();
@@ -122,6 +136,20 @@ export default function CaseFormModal({
                   </label>
                 </div>
               </div>
+              {conflicts.length > 0 && (
+                <div className="case-form-conflict" role="alert">
+                  <strong>تنبيه تضارب مصالح</strong>
+                  {conflicts.map((c) => (
+                    <p key={c.kind + c.customer_id}>
+                      {c.kind === 'opponent_is_client'
+                        ? `الخصم «${c.name}» موكّل ${c.former ? 'سابق' : 'حالي'} للمكتب`
+                        : `الموكّل «${c.name}» خصم في قضايا أخرى للمكتب`}
+                      {' '}({c.cases.slice(0, 3).map((row) => row.case_number).join('، ')})
+                    </p>
+                  ))}
+                  <small>تقدر تكمل، لكن هيُطلب منك تأكيد صريح عند الحفظ.</small>
+                </div>
+              )}
               <div className="case-form-party opponent">
                 <h4>الطرف الآخر</h4>
                 <div className="case-form-grid">

@@ -666,7 +666,7 @@
 .legal-cases-page {
   --law-ink: #172033;
   --law-muted: #667085;
-  --law-faint: #98a2b3;
+  --law-faint: #667085;
   --law-line: #e4e8ef;
   --law-soft: #f6f8fb;
   --law-soft-strong: #eef1f6;
@@ -1266,3 +1266,22 @@ button.legal-cases-stat:hover { border-color: var(--law-primary-line); box-shado
 .case-confidential-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .case-confidential-toggle input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
 .case-confidential-toggle small { display: block; font-weight: 400; opacity: 0.7; }
+
+/* Law-firm cases table: sortable headers, column menu, export, pager, loading skeleton. Tokens only. */
+.legal-cases-sort { all: unset; cursor: pointer; font-weight: inherit; }
+.legal-cases-sort:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+.legal-cases-cols { position: relative; }
+.legal-cases-cols summary, .legal-cases-export { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: inherit; font: inherit; cursor: pointer; list-style: none; }
+.legal-cases-cols summary::-webkit-details-marker { display: none; }
+.legal-cases-export:disabled { opacity: .5; cursor: default; }
+.legal-cases-cols > div { position: absolute; inset-inline-end: 0; z-index: 20; display: grid; gap: var(--space-2); min-inline-size: 190px; margin-block-start: var(--space-1); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--ds-peach-0, var(--color-surface)); box-shadow: var(--shadow-lg); }
+.legal-cases-pager { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-3) 0 var(--space-1); }
+.legal-cases-pager button { padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--color-border-strong); background: var(--color-surface); font: inherit; cursor: pointer; }
+.legal-cases-pager button:disabled { opacity: .45; cursor: default; }
+.legal-cases-skeleton td { padding: var(--space-2) var(--space-3); }
+.legal-cases-skeleton td span { display: block; block-size: 54px; border-radius: var(--radius-md); background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-surface) 50%, var(--color-surface-muted) 75%); background-size: 200% 100%; animation: legal-cases-shimmer 1.2s linear infinite; }
+@keyframes legal-cases-shimmer { to { background-position: -200% 0; } }
+
+.case-form-conflict { grid-column: 1 / -1; margin-block-end: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-warning-soft); border: 1px solid var(--color-warning); color: var(--color-warning-text); }
+.case-form-conflict p { margin: var(--space-1) 0 0; }
+.case-form-conflict small { display: block; margin-block-start: var(--space-2); opacity: .85; }

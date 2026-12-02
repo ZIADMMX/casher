@@ -38,10 +38,19 @@ export function readableOn(input) {
   return contrast(l, 1) >= contrast(l, luminance({ r: 15, g: 23, b: 42 })) ? '#FFFFFF' : '#0F172A';
 }
 
+const BRAND_PROPS = ['--color-primary', '--color-on-primary', '--primary-color', '--primary-secondary', '--primary-hover', '--primary-gradient', '--primary-rgb', '--primary-light', '--primary-shadow'];
+
+/** Drops every inline brand value so a sector stylesheet (sector-law.css) can own the palette. */
+export function releaseBrandForSector(root = document.documentElement) {
+  BRAND_PROPS.forEach((name) => root.style.removeProperty(name));
+}
+
 /** Applies the client's brand color. Hover/active/soft variants derive from it in the tokens. */
 export function applyBrandColor(input, root = document.documentElement) {
   const hex = normalizeHex(input);
   if (!hex) return false;
+  // The law-firm sector owns its palette in sector-law.css (no !important there): an inline value would override it.
+  if (root.dataset?.sector === 'law_firm') { releaseBrandForSector(root); return false; }
   root.style.setProperty('--color-primary', hex);
   root.style.setProperty('--color-on-primary', readableOn(hex));
   return true;
